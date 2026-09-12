@@ -91,7 +91,16 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
-    setupFiles: ['./src/setupTests.js'],
+    // Caminho absoluto (via import.meta.url), nao string relativa: o resolver
+    // de modulos do Vitest (mlly) resolve setupFiles relativo contra `root`
+    // usando URL — se `root` nao termina em '/', a resolucao de URL relativa
+    // derruba o ultimo segmento do path (mesmo comportamento de <base href>
+    // sem barra final). Nesta pasta (finassistant-frontend/finassistant-frontend,
+    // nome repetido no proprio pai) o path errado resultante coincide com um
+    // caminho absoluto valido, entao o resolver nao falha e nao cai no
+    // fallback — resolve silenciosamente para o arquivo errado. Path absoluto
+    // evita esse code path por completo (bate no early-exit de isAbsolute).
+    setupFiles: [fileURLToPath(new URL('./src/setupTests.js', import.meta.url))],
     // .claude/** exclui worktrees de agente criados dentro do repo — sem isso o
     // vitest varre a cópia inteira (specs e2e do Playwright quebram e testes duplicam)
     exclude: ['e2e/**', 'node_modules/**', '.claude/**', '**/.claude/**'],
