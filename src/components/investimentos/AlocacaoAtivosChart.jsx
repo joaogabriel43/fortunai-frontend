@@ -3,8 +3,9 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 import { logErroSeguro } from '../../utils/apiErrorUtils';
-import { Box, Typography } from '@mui/material';
+import { Box, CircularProgress, LinearProgress, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
+import useRefreshSemSkeleton from '../../hooks/useRefreshSemSkeleton';
 
 const formatBRL = (value) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value || 0);
@@ -13,20 +14,36 @@ const AlocacaoAtivosChart = ({ refreshKey = 0 }) => {
     const theme = useTheme();
     const COLORS = theme.palette.series;
     const [data, setData] = useState([]);
+    const [loading, setLoading] = useState(true);
     const { user } = useAuth();
+    const { primeiraCarga, atualizandoEmSegundoPlano } = useRefreshSemSkeleton(loading);
 
     useEffect(() => {
-        if (!user || !user.id) return;
+        if (!user || !user.id) {
+            setLoading(false);
+            return;
+        }
+        setLoading(true);
         api.get(`/investimentos/alocacao/${user.id}`)
             .then((response) => {
                 const formatted = (response.data || []).map((item) => ({ name: item.tipo, value: item.valorTotal }));
                 setData(formatted);
             })
-            .catch((err) => logErroSeguro('Falha ao carregar alocação de ativos', err));
+            .catch((err) => logErroSeguro('Falha ao carregar alocação de ativos', err))
+            .finally(() => setLoading(false));
     }, [user, refreshKey]);
 
+    if (primeiraCarga) {
+        return (
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 220 }}>
+                <CircularProgress size={28} />
+            </Box>
+        );
+    }
+
     return (
-        <Box>
+        <Box sx={{ opacity: atualizandoEmSegundoPlano ? 0.6 : 1 }}>
+            {atualizandoEmSegundoPlano && <LinearProgress sx={{ mb: 1 }} />}
             {data && data.length > 1 ? (
                 <>
                     <Box sx={{ width: '100%', height: 220 }}>

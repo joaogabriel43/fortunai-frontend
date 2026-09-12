@@ -7,6 +7,7 @@ import {
     CircularProgress,
     Divider,
     Grid,
+    LinearProgress,
     Table,
     TableBody,
     TableCell,
@@ -23,6 +24,7 @@ import { RingGauge, formatBRL } from '@/components/ui';
 import { investimentoService } from '../../services/investimentoService';
 import { extrairMensagemErroApi } from '../../utils/apiErrorUtils';
 import { labelDaChave } from '../../constants/taxonomiaB3';
+import useRefreshSemSkeleton from '../../hooks/useRefreshSemSkeleton';
 
 // Labels PT-BR das dimensões de alerta (contrato do backend).
 const LABEL_DIMENSAO = {
@@ -60,6 +62,7 @@ const SaudeCarteiraPanel = ({ refreshKey = 0, onConfigurarEstrategia }) => {
     const [saude, setSaude] = useState(null); // { alertas, scoreAderencia, motivoScoreIndisponivel }
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const { primeiraCarga, atualizandoEmSegundoPlano } = useRefreshSemSkeleton(loading);
 
     // ── Simulador de aporte ─────────────────────────────────────────
     const [valorAporte, setValorAporte] = useState('');
@@ -120,7 +123,7 @@ const SaudeCarteiraPanel = ({ refreshKey = 0, onConfigurarEstrategia }) => {
     };
 
     // ── Render ──────────────────────────────────────────────────────
-    if (loading) {
+    if (primeiraCarga) {
         return (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }} data-testid="saude-carteira-loading">
                 <CircularProgress size={28} />
@@ -140,7 +143,8 @@ const SaudeCarteiraPanel = ({ refreshKey = 0, onConfigurarEstrategia }) => {
     }
 
     return (
-        <Box data-testid="saude-carteira-panel">
+        <Box data-testid="saude-carteira-panel" sx={{ opacity: atualizandoEmSegundoPlano ? 0.6 : 1 }}>
+            {atualizandoEmSegundoPlano && <LinearProgress sx={{ mb: 1 }} />}
             <Typography variant="h6" sx={{ fontWeight: 600 }}>
                 Saúde da Carteira
             </Typography>

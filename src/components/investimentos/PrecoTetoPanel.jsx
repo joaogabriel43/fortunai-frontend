@@ -10,6 +10,7 @@ import {
     CircularProgress,
     Divider,
     Grid,
+    LinearProgress,
     Slider,
     Table,
     TableBody,
@@ -29,6 +30,7 @@ import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import { formatBRL } from '@/components/ui';
 import { investimentoService } from '../../services/investimentoService';
 import { extrairMensagemErroApi } from '../../utils/apiErrorUtils';
+import useRefreshSemSkeleton from '../../hooks/useRefreshSemSkeleton';
 
 // Rótulos PT-BR da origem do preço atual (contrato do backend).
 const LABEL_ORIGEM = {
@@ -123,6 +125,7 @@ const PrecoTetoPanel = ({ refreshKey = 0 }) => {
     const [dados, setDados] = useState(null); // { yieldDesejado, ativos, disclaimer }
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const { primeiraCarga, atualizandoEmSegundoPlano } = useRefreshSemSkeleton(loading);
 
     // Controle de yield desejado (Bazin). Percentual na UI, decimal na API.
     const [yieldPct, setYieldPct] = useState(6); // valor "ao vivo" do slider/input
@@ -295,7 +298,7 @@ const PrecoTetoPanel = ({ refreshKey = 0 }) => {
             </Box>
 
             {/* ── Tabela por ação ── */}
-            {loading ? (
+            {primeiraCarga ? (
                 <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }} data-testid="preco-teto-loading">
                     <CircularProgress size={28} />
                 </Box>
@@ -308,7 +311,8 @@ const PrecoTetoPanel = ({ refreshKey = 0 }) => {
                     </Typography>
                 </Box>
             ) : (
-                <Box sx={{ overflowX: 'auto' }}>
+                <Box sx={{ overflowX: 'auto', opacity: atualizandoEmSegundoPlano ? 0.6 : 1 }}>
+                    {atualizandoEmSegundoPlano && <LinearProgress sx={{ mb: 1 }} />}
                     <Table size="small" data-testid="tabela-preco-teto">
                         <TableHead>
                             <TableRow>

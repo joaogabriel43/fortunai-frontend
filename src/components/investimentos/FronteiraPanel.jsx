@@ -5,6 +5,7 @@ import {
     Chip,
     CircularProgress,
     Divider,
+    LinearProgress,
     Typography,
     useTheme,
 } from '@mui/material';
@@ -21,6 +22,7 @@ import {
 } from 'recharts';
 import { investimentoService } from '../../services/investimentoService';
 import { extrairMensagemErroApi } from '../../utils/apiErrorUtils';
+import useRefreshSemSkeleton from '../../hooks/useRefreshSemSkeleton';
 
 /**
  * Fronteira eficiente de Markowitz (ADR-033): scatter risco×retorno anualizados
@@ -35,6 +37,7 @@ const FronteiraPanel = ({ refreshKey }) => {
     const [fronteira, setFronteira] = useState(null);
     const [carregando, setCarregando] = useState(true);
     const [erro, setErro] = useState('');
+    const { primeiraCarga, atualizandoEmSegundoPlano } = useRefreshSemSkeleton(carregando);
 
     useEffect(() => {
         let ativo = true;
@@ -48,7 +51,7 @@ const FronteiraPanel = ({ refreshKey }) => {
         return () => { ativo = false; };
     }, [refreshKey]);
 
-    if (carregando) {
+    if (primeiraCarga) {
         return (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
                 <CircularProgress size={28} />
@@ -63,7 +66,8 @@ const FronteiraPanel = ({ refreshKey }) => {
     const { pontos, maxSharpe, carteiraAtual, motivoIndisponivel, disclaimer } = fronteira;
 
     return (
-        <Box>
+        <Box sx={{ opacity: atualizandoEmSegundoPlano ? 0.6 : 1 }}>
+            {atualizandoEmSegundoPlano && <LinearProgress sx={{ mb: 1 }} />}
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                 <SsidChartIcon fontSize="small" sx={{ color: theme.palette.text.secondary }} />
                 <Typography variant="h6">Fronteira eficiente</Typography>

@@ -26,6 +26,7 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { Donut, formatBRL } from '@/components/ui';
 import { investimentoService } from '../../services/investimentoService';
 import { extrairMensagemErroApi } from '../../utils/apiErrorUtils';
+import useRefreshSemSkeleton from '../../hooks/useRefreshSemSkeleton';
 import {
     CLASSES_ATIVO,
     GEOGRAFIAS,
@@ -70,6 +71,7 @@ const EstrategiaSetoresPanel = ({ refreshKey = 0, onTetosSalvos }) => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [dimensao, setDimensao] = useState('porClasse');
+    const { primeiraCarga, atualizandoEmSegundoPlano } = useRefreshSemSkeleton(loading);
 
     // Configuração de tetos (rascunho editável por dimensão)
     const [configAberta, setConfigAberta] = useState(false);
@@ -205,7 +207,7 @@ const EstrategiaSetoresPanel = ({ refreshKey = 0, onTetosSalvos }) => {
     };
 
     // ── Render ──────────────────────────────────────────────────────
-    if (loading) {
+    if (primeiraCarga) {
         return (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }} data-testid="estrategia-setores-loading">
                 <CircularProgress size={28} />
@@ -225,7 +227,8 @@ const EstrategiaSetoresPanel = ({ refreshKey = 0, onTetosSalvos }) => {
     }
 
     return (
-        <Box data-testid="estrategia-setores-panel">
+        <Box data-testid="estrategia-setores-panel" sx={{ opacity: atualizandoEmSegundoPlano ? 0.6 : 1 }}>
+            {atualizandoEmSegundoPlano && <LinearProgress sx={{ mb: 1 }} />}
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
                 <Typography variant="h6" sx={{ fontWeight: 600 }}>
                     Estratégia por Setores

@@ -5,6 +5,7 @@ import {
     Chip,
     CircularProgress,
     Divider,
+    LinearProgress,
     Tooltip,
     Typography,
     useTheme,
@@ -13,6 +14,7 @@ import GrainIcon from '@mui/icons-material/Grain';
 import { RingGauge } from '@/components/ui';
 import { investimentoService } from '../../services/investimentoService';
 import { extrairMensagemErroApi } from '../../utils/apiErrorUtils';
+import useRefreshSemSkeleton from '../../hooks/useRefreshSemSkeleton';
 
 /**
  * Painel de análise de risco por correlação (ADR-030): heatmap SVG da matriz de
@@ -46,6 +48,7 @@ const CorrelacaoPanel = ({ refreshKey }) => {
     const [alphaBeta, setAlphaBeta] = useState(null);
     const [carregando, setCarregando] = useState(true);
     const [erro, setErro] = useState('');
+    const { primeiraCarga, atualizandoEmSegundoPlano } = useRefreshSemSkeleton(carregando);
 
     useEffect(() => {
         let ativo = true;
@@ -67,7 +70,7 @@ const CorrelacaoPanel = ({ refreshKey }) => {
         return () => { ativo = false; };
     }, [refreshKey]);
 
-    if (carregando) {
+    if (primeiraCarga) {
         return (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
                 <CircularProgress size={28} />
@@ -88,7 +91,8 @@ const CorrelacaoPanel = ({ refreshKey }) => {
     const lado = ROTULO + n * CELULA;
 
     return (
-        <Box>
+        <Box sx={{ opacity: atualizandoEmSegundoPlano ? 0.6 : 1 }}>
+            {atualizandoEmSegundoPlano && <LinearProgress sx={{ mb: 1 }} />}
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                 <GrainIcon fontSize="small" sx={{ color: theme.palette.text.secondary }} />
                 <Typography variant="h6">Correlação da carteira</Typography>

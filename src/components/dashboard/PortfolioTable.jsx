@@ -6,6 +6,7 @@ import 'react-loading-skeleton/dist/skeleton.css';
 import {
     Box,
     IconButton,
+    LinearProgress,
     Table,
     TableBody,
     TableCell,
@@ -21,6 +22,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import SellIcon from '@mui/icons-material/Sell';
 import { formatBRL } from '../ui';
 import { logErroSeguro } from '../../utils/apiErrorUtils';
+import useRefreshSemSkeleton from '../../hooks/useRefreshSemSkeleton';
 
 const PortfolioTable = ({
     onSellRequest = () => {},
@@ -33,6 +35,7 @@ const PortfolioTable = ({
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const { user } = useAuth();
+    const { primeiraCarga, atualizandoEmSegundoPlano } = useRefreshSemSkeleton(loading);
 
     const fetchPortfolio = useCallback(async () => {
         if (!user || !user.id) return;
@@ -68,7 +71,7 @@ const PortfolioTable = ({
         );
     }
 
-    if (loading) {
+    if (primeiraCarga) {
         return (
             <SkeletonTheme baseColor={theme.palette.surfaces.surfaceSoft} highlightColor={theme.palette.surfaces.raised}>
                 <Box sx={{ mt: 2 }}>
@@ -97,7 +100,8 @@ const PortfolioTable = ({
     }
 
     return (
-        <TableContainer sx={{ mt: 1, overflowX: 'auto' }}>
+        <TableContainer sx={{ mt: 1, overflowX: 'auto', opacity: atualizandoEmSegundoPlano ? 0.6 : 1 }}>
+            {atualizandoEmSegundoPlano && <LinearProgress sx={{ mb: 1 }} />}
             <Table size="small">
                 <TableHead>
                     <TableRow sx={{ '& th': { borderBottom: `1px solid ${theme.palette.lines.strong}`, color: 'text.secondary', fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' } }}>
