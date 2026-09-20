@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Box, Button, Fade, Paper, Typography } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import api from '../services/api'
 
 /**
@@ -89,8 +90,8 @@ const InsightEducacionalCard = ({ insight, onDismiss }) => {
             identificar padrões e gerar recomendações personalizadas para você.
           </Typography>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Button variant="text" size="small" tabIndex={-1} sx={{ color: theme.palette.text.secondary, fontWeight: 600 }}>
-              Entendi ✓
+            <Button variant="text" size="small" tabIndex={-1} endIcon={<CheckRoundedIcon />} sx={{ color: theme.palette.text.secondary, fontWeight: 600 }}>
+              Entendi
             </Button>
           </Box>
         </Box>
@@ -202,13 +203,14 @@ const InsightEducacionalCard = ({ insight, onDismiss }) => {
             variant="text"
             size="small"
             onClick={handleEntendi}
+            endIcon={<CheckRoundedIcon />}
             sx={(t) => ({
               color: t.palette.primary.main,
               fontWeight: 700,
               '&:hover': { bgcolor: t.palette.accent.naturalSoft },
             })}
           >
-            Entendi ✓
+            Entendi
           </Button>
         </Box>
       </Paper>

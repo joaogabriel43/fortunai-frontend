@@ -10,6 +10,8 @@ import { regrasSenha, senhaValida } from '../utils/senhaPolicy';
 import { extrairMensagemErroApi } from '../utils/apiErrorUtils';
 import PasswordField from '../components/PasswordField';
 import AuthPageLayout from '../components/public/AuthPageLayout';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 
 const VERSAO_TERMOS = '1.0';
 const VERSAO_PRIVACIDADE = '1.0';
@@ -134,9 +136,12 @@ const Registro = () => {
                                 key={texto}
                                 variant="caption"
                                 component="div"
-                                sx={{ color: ok ? 'success.main' : 'text.disabled' }}
+                                sx={{ color: ok ? 'success.main' : 'text.disabled', display: 'flex', alignItems: 'center', gap: 0.5 }}
                             >
-                                {ok ? '✓' : '○'} {texto}
+                                {ok
+                                    ? <CheckCircleOutlineIcon sx={{ fontSize: 14 }} />
+                                    : <RadioButtonUncheckedIcon sx={{ fontSize: 14 }} />}
+                                {texto}
                             </Typography>
                         ))}
                     </Box>
