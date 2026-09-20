@@ -14,6 +14,8 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import StarIcon from '@mui/icons-material/Star';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import CalculateIcon from '@mui/icons-material/Calculate';
+import AssignmentTurnedInOutlinedIcon from '@mui/icons-material/AssignmentTurnedInOutlined';
+import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined';
 import { useTheme, alpha } from '@mui/material/styles';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -221,8 +223,10 @@ const ResumoCard = ({ apuracao, onGerarDarf, loadingDarf, darf, errorDarf }) => 
           <Box sx={(t) => ({ mt: 2.5, p: 2, borderRadius: 2,
               border: `1px solid ${alpha(t.palette.primary.main, 0.4)}`,
               bgcolor: alpha(t.palette.primary.main, 0.06) })}>
-            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5, color: 'primary.main' }}>
-              📋 DARF Gerado
+            <Typography variant="subtitle2" fontWeight={700}
+                sx={{ mb: 1.5, color: 'primary.main', display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <AssignmentTurnedInOutlinedIcon fontSize="small" />
+              DARF Gerado
             </Typography>
             <Grid container spacing={1.5}>
               {[
@@ -240,8 +244,10 @@ const ResumoCard = ({ apuracao, onGerarDarf, loadingDarf, darf, errorDarf }) => 
                 </Grid>
               ))}
             </Grid>
-            <Typography variant="caption" color="text.secondary" sx={{ mt: 1.5, display: 'block' }}>
-              💡 Pague no banco, app do seu banco, ou pelo site da Receita Federal usando o código acima.
+            <Typography variant="caption" color="text.secondary"
+                sx={{ mt: 1.5, display: 'flex', alignItems: 'flex-start', gap: 0.75 }}>
+              <LightbulbOutlinedIcon sx={{ fontSize: 16, mt: '1px', flexShrink: 0 }} />
+              Pague no banco, app do seu banco, ou pelo site da Receita Federal usando o código acima.
             </Typography>
           </Box>
         )}

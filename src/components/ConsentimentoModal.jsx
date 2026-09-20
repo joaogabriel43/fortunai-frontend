@@ -4,6 +4,8 @@ import {
   DialogTitle, FormControlLabel, Link, Typography,
 } from '@mui/material'
 import GavelIcon from '@mui/icons-material/Gavel'
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import api from '../services/api'
 import { alpha } from '@mui/material/styles'
 
@@ -73,11 +75,13 @@ const ConsentimentoModal = ({ open, onAceitar }) => {
         </Typography>
 
         <Box sx={{ mb: 2.5 }}>
-          <Link href="/termos" target="_blank" rel="noopener" sx={{ display: 'block', mb: 0.5 }}>
-            📄 Termos de Uso — versão {VERSAO_TERMOS}
+          <Link href="/termos" target="_blank" rel="noopener" sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.5 }}>
+            <DescriptionOutlinedIcon fontSize="small" />
+            Termos de Uso — versão {VERSAO_TERMOS}
           </Link>
-          <Link href="/privacidade" target="_blank" rel="noopener">
-            🔒 Política de Privacidade — versão {VERSAO_PRIVACIDADE}
+          <Link href="/privacidade" target="_blank" rel="noopener" sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+            <LockOutlinedIcon fontSize="small" />
+            Política de Privacidade — versão {VERSAO_PRIVACIDADE}
           </Link>
         </Box>
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Box, Button, Fade, Paper, Typography } from '@mui/material'
 import { useTheme } from '@mui/material/styles'
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import api from '../services/api'
 
 /**
@@ -110,7 +111,7 @@ const InsightEducacionalCard = ({ insight, onDismiss }) => {
             opacity: 0.94,
           }}
         >
-          <Typography sx={{ fontSize: 28, lineHeight: 1 }} aria-hidden="true">🔒</Typography>
+          <LockOutlinedIcon sx={{ fontSize: 28, color: 'text.disabled' }} aria-hidden="true" />
           <Typography variant="body2" sx={{ color: theme.palette.text.secondary, lineHeight: 1.5, maxWidth: 320 }}>
             Dados insuficientes ainda — continue registrando para receber insights personalizados
           </Typography>
