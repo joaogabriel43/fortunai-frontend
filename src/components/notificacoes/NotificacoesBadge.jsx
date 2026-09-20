@@ -102,7 +102,7 @@ export default function NotificacoesBadge() {
         })}>
           <BarChartIcon sx={{ color: 'info.main', fontSize: 24, flexShrink: 0 }} />
           <Typography variant="body2" sx={{ color: 'text.primary', flex: 1 }}>
-            📊 Seu resumo semanal chegou!
+            Seu resumo semanal chegou!
           </Typography>
           <Button
             size="small"

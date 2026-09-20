@@ -130,7 +130,7 @@ const Orcamento = () => {
                         onClick={() => setNfceOpen(true)}
                         sx={(t) => ({ borderColor: t.palette.lines.strong })}
                     >
-                        📄 Escanear NF-e
+                        Escanear NF-e
                     </Button>
                     <Button
                         variant="outlined"

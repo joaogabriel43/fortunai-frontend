@@ -93,7 +93,7 @@ const Disclaimer = () => {
   >
     <WarningAmberIcon sx={{ color: 'warning.main', mt: 0.2, flexShrink: 0 }} />
     <Typography variant="body2" sx={{ color: 'text.secondary', lineHeight: 1.6 }}>
-      <strong style={{ color: theme.palette.warning.main }}>⚠️ Aviso importante:</strong> Este cálculo é{' '}
+      <strong style={{ color: theme.palette.warning.main }}>Aviso importante:</strong> Este cálculo é{' '}
       <strong>apenas informativo</strong> e pode conter imprecisões. Ele não substitui a
       orientação de um contador ou especialista tributário. Consulte um profissional para
       sua declaração oficial do Imposto de Renda.

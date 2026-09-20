@@ -60,7 +60,7 @@ describe('NotificacoesBadge', () => {
 
     render(<NotificacoesBadge />)
 
-    expect(screen.getByText('📊 Seu resumo semanal chegou!')).toBeInTheDocument()
+    expect(screen.getByText('Seu resumo semanal chegou!')).toBeInTheDocument()
     expect(screen.getByText('Ver resumo')).toBeInTheDocument()
   })
 

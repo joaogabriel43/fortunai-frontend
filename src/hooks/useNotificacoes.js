@@ -29,7 +29,7 @@ export function useNotificacoes() {
     // META_ATINGIDA tem tratamento especial: exibe Snackbar de celebração
     // e não entra na lista normal de notificações
     if (notificacao.tipo === 'META_ATINGIDA') {
-      setMetaAtingidaMensagem(notificacao.mensagem || '🎉 Você atingiu uma meta financeira!')
+      setMetaAtingidaMensagem(notificacao.mensagem || 'Você atingiu uma meta financeira!')
       setMetaAtingidaOpen(true)
       return
     }
@@ -37,7 +37,7 @@ export function useNotificacoes() {
     // DIGEST_SEMANAL tem Snackbar especial com botão "Ver resumo", mas
     // também entra na lista para acesso posterior no drawer
     if (notificacao.tipo === 'DIGEST_SEMANAL') {
-      setDigestSemanalMensagem(notificacao.mensagem || '📊 Seu resumo semanal chegou!')
+      setDigestSemanalMensagem(notificacao.mensagem || 'Seu resumo semanal chegou!')
       setDigestSemanalOpen(true)
       setNotificacoes(prev => [notificacao, ...prev])
       setNaoLidas(prev => prev + 1)
