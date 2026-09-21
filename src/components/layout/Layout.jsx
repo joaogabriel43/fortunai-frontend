@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { Suspense, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import {
   AppBar, Box, Drawer, IconButton, Toolbar, Typography,
@@ -9,6 +9,8 @@ import { useAuth } from '../../contexts/AuthContext'
 import NotificacoesBadge from '../notificacoes/NotificacoesBadge'
 import UserMenu from './UserMenu'
 import ThemeToggle from './ThemeToggle'
+import PageLoader from '../ui/PageLoader'
+import { motion } from '../../theme'
 // TutorialOnboarding, PWAInstallBanner e OfflinePage movidos para AppContent (App.jsx)
 // para que o tutorial só apareça APÓS aceite dos Termos de Uso.
 
@@ -121,8 +123,26 @@ const Layout = () => {
           backgroundColor: 'surfaces.bg',
         }}
       >
-        <Box sx={{ flex: 1 }}>
-          <Outlet />
+        {/* Suspense aqui (e nao so no App) para que a troca de rota lazy nao
+            desmonte o shell: sidebar, topbar e footer permanecem na tela.
+            A key por pathname remonta o bloco a cada rota, disparando o
+            @starting-style — entrada de 180ms, so opacity/transform. */}
+        <Box
+          key={pathname}
+          sx={{
+            flex: 1,
+            opacity: 1,
+            transform: 'translateY(0)',
+            transition: `opacity 180ms ${motion.ease}, transform 180ms ${motion.ease}`,
+            '@starting-style': {
+              opacity: 0,
+              transform: 'translateY(4px)',
+            },
+          }}
+        >
+          <Suspense fallback={<PageLoader inline />}>
+            <Outlet />
+          </Suspense>
         </Box>
 
         {/* Footer legal LGPD — links para Termos e Privacidade.
