@@ -305,7 +305,15 @@ export function createAppTheme(mode = 'dark') {
         defaultProps: { disableElevation: true },
         styleOverrides: {
           // Flat by default: sem gradiente nem sombra colorida (DESIGN.md).
-          root: { borderRadius: radius.md, fontWeight: 700, paddingInline: 18, minHeight: 40 },
+          root: {
+            borderRadius: radius.md,
+            fontWeight: 700,
+            paddingInline: 18,
+            minHeight: 40,
+            // Feedback de press: a UI responde ao toque antes da ação acontecer.
+            transition: `transform 160ms ${motion.ease}, background-color 160ms ease`,
+            '&:active': { transform: 'scale(0.97)' },
+          },
           containedPrimary: {
             backgroundColor: c.primary,
             color: c.onPrimary,
