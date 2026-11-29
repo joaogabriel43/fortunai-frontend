@@ -48,16 +48,27 @@ const ROTAS_SEM_MODAL = ['/termos', '/privacidade', '/login', '/registrar', '/st
  * FIX: ConsentimentoModal suprimido em /termos e /privacidade para que o usuário
  * consiga ler os documentos antes de aceitar.
  */
-function AppContent({ children }) {
+export function AppContent({ children }) {
     const { user } = useAuth();
     const location = useLocation();
     const [consentimentoPendente, setConsentimentoPendente] = useState(false);
+    const [versoesVigentes, setVersoesVigentes] = useState({});
+
+    // pendente (B6): aceite em versão desatualizada. Ausente = backend antigo, decide só por consentido.
+    const carregarStatus = () => api.get('/conta/consentimento/status')
+        .then(res => {
+            setConsentimentoPendente(res.data.pendente === true || !res.data.consentido);
+            // undefined cai no padrão (constantes) do modal
+            setVersoesVigentes({
+                versaoTermos: res.data.versaoTermos || undefined,
+                versaoPrivacidade: res.data.versaoPrivacidade || undefined,
+            });
+        })
+        .catch(() => { /* falha silenciosa — não bloqueia o uso */ });
 
     useEffect(() => {
         if (!user) { setConsentimentoPendente(false); return; }
-        api.get('/conta/consentimento/status')
-            .then(res => setConsentimentoPendente(!res.data.consentido))
-            .catch(() => { /* falha silenciosa — não bloqueia o uso */ });
+        carregarStatus();
     }, [user?.id]);
 
     // Modal só aparece em rotas que não sejam as páginas legais/auth
@@ -72,6 +83,9 @@ function AppContent({ children }) {
             <ConsentimentoModal
                 open={exibirModal}
                 onAceitar={() => setConsentimentoPendente(false)}
+                onVersaoInvalida={carregarStatus}
+                versaoTermos={versoesVigentes.versaoTermos}
+                versaoPrivacidade={versoesVigentes.versaoPrivacidade}
             />
 
             {/* TutorialOnboarding — só exibido APÓS consentimento aceito

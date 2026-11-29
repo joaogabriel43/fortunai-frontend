@@ -111,6 +111,41 @@ describe('ConsentimentoModal', () => {
     })
   })
 
+  // B6 do backend (fortunai#71): aceite com versão diferente da vigente → 400 VERSAO_CONSENTIMENTO_INVALIDA
+  describe('regressão: versão do consentimento diferente da vigente', () => {
+    it('400 VERSAO_CONSENTIMENTO_INVALIDA mostra mensagem específica e pede recarga do status', async () => {
+      const onVersaoInvalida = vi.fn()
+      api.post.mockRejectedValueOnce({
+        response: { status: 400, data: { erro: 'VERSAO_CONSENTIMENTO_INVALIDA' } },
+      })
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} onVersaoInvalida={onVersaoInvalida} />)
+
+      fireEvent.click(screen.getByRole('checkbox'))
+      fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+
+      expect(await screen.findByText(
+        'A versão dos Termos de Uso ou da Política de Privacidade mudou. Recarregue a página para ler a versão vigente e aceitar de novo.'
+      )).toBeInTheDocument()
+      expect(onVersaoInvalida).toHaveBeenCalledTimes(1)
+      expect(onAceitar).not.toHaveBeenCalled()
+      expect(api.post).toHaveBeenCalledTimes(1)
+    })
+
+    it('outro erro mantém a mensagem genérica e não recarrega o status', async () => {
+      const onVersaoInvalida = vi.fn()
+      api.post.mockRejectedValueOnce({ response: { status: 500, data: {} } })
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} onVersaoInvalida={onVersaoInvalida} />)
+
+      fireEvent.click(screen.getByRole('checkbox'))
+      fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+
+      expect(await screen.findByText(
+        'Não foi possível registrar seu consentimento. Tente novamente.'
+      )).toBeInTheDocument()
+      expect(onVersaoInvalida).not.toHaveBeenCalled()
+    })
+  })
+
   // 6. Modal não pode ser fechado sem aceitar (sem botão X)
   it('não exibe botão de fechar — modal é obrigatório', () => {
     render(<ConsentimentoModal open={true} onAceitar={onAceitar} />)

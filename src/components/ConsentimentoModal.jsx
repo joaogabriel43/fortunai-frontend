@@ -15,8 +15,13 @@ import { VERSAO_TERMOS, VERSAO_PRIVACIDADE } from '../config/documentosLegais'
  *
  * @param {boolean}  open      - controlado pelo pai (App ou AuthContext)
  * @param {function} onAceitar - chamado após POST /api/conta/consentimento com sucesso
+ * @param {function} onVersaoInvalida - chamado no 400 VERSAO_CONSENTIMENTO_INVALIDA (pai recarrega o status)
+ * @param {string}   versaoTermos / versaoPrivacidade - versões vigentes do status; padrão nas constantes
  */
-const ConsentimentoModal = ({ open, onAceitar }) => {
+const ConsentimentoModal = ({
+  open, onAceitar, onVersaoInvalida,
+  versaoTermos = VERSAO_TERMOS, versaoPrivacidade = VERSAO_PRIVACIDADE,
+}) => {
   const [aceito, setAceito] = useState(false)
   const [loading, setLoading] = useState(false)
   const [erro, setErro] = useState(null)
@@ -31,11 +36,16 @@ const ConsentimentoModal = ({ open, onAceitar }) => {
     setErro(null)
     try {
       await api.post('/conta/consentimento', {
-        versaoTermos: VERSAO_TERMOS,
-        versaoPrivacidade: VERSAO_PRIVACIDADE,
+        versaoTermos,
+        versaoPrivacidade,
       })
       onAceitar?.()
-    } catch {
+    } catch (e) {
+      if (e?.response?.status === 400 && e.response.data?.erro === 'VERSAO_CONSENTIMENTO_INVALIDA') {
+        setErro('A versão dos Termos de Uso ou da Política de Privacidade mudou. Recarregue a página para ler a versão vigente e aceitar de novo.')
+        onVersaoInvalida?.()
+        return
+      }
       setErro('Não foi possível registrar seu consentimento. Tente novamente.')
     } finally {
       setLoading(false)
@@ -72,10 +82,10 @@ const ConsentimentoModal = ({ open, onAceitar }) => {
 
         <Box sx={{ mb: 2.5 }}>
           <Link href="/termos" target="_blank" rel="noopener" sx={{ display: 'block', mb: 0.5 }}>
-            📄 Termos de Uso — versão {VERSAO_TERMOS}
+            📄 Termos de Uso — versão {versaoTermos}
           </Link>
           <Link href="/privacidade" target="_blank" rel="noopener">
-            🔒 Política de Privacidade — versão {VERSAO_PRIVACIDADE}
+            🔒 Política de Privacidade — versão {versaoPrivacidade}
           </Link>
         </Box>
 
