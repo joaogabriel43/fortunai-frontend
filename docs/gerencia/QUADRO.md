@@ -19,15 +19,16 @@ Atualizado em 2026-11-29. Mantido pelo gerente do frontend; só este arquivo é 
 | PR | Tema | Branch | CI | Prints | Situação |
 |----|------|--------|----|--------|----------|
 | #27 | Portfólio agrupado por tipo de ativo | `feat/portfolio-agrupado-por-tipo` | verde | `pr-assets/portfolio-agrupado` (390/1366/1920/2560, claro e escuro) | Demanda 1 feita: revisor opus aprova com ressalvas (ver Achados do #27). Portão: merge só com ok. |
-| #25 | Cobrança Premium com Mercado Pago atrás de flag (ADR-073 Fase C) | `claude/trusting-chaum-e8f2d0` | verde (reexecutado 29/11) | `pr-assets/fase-c-assinatura` (390/1366/1920; falta 2560) | Demanda 3: tratar o 409 `TERMOS_PENDENTES`. Portão: dinheiro, flag e preço. Flag não muda. |
+| #25 | Cobrança Premium com Mercado Pago atrás de flag (ADR-073 Fase C) | `claude/trusting-chaum-e8f2d0` @ `6470e4d` | CI do `6470e4d` rodando | `pr-assets/fase-c-assinatura` (390/1366/1920; falta 2560) | Demanda 3 enviada (409 `TERMOS_PENDENTES`); falta o revisor opus. F-106 espera o T-105 do backend. Portão: dinheiro, flag e preço. Flag não muda. |
+| #30 | Esqueci minha senha | `feat/esqueci-senha` @ `4d0fcc7` | verde | `pr-assets/esqueci-senha` | Demanda 5: aberto pela sessão `local_b5ab16cd`; revisor opus rodando. Portão: merge só com ok. |
 | #26 | Termos e Política v2.0 para o plano pago | `claude/paid-plan-legal-docs-da85da` | verde (reexecutado 29/11) | não se aplica | Demanda 4: ajustar ao contrato do B6. Placeholders continuam vazios. **Sem merge até o João mandar.** |
 
 ## Trabalho sem PR
 
 | Item | Onde | Situação |
 |------|------|----------|
-| Esqueci minha senha | `feat/esqueci-senha` @ `889e6d6`, prints em `pr-assets/esqueci-senha` @ `cbbf578` | Demanda 5. Sessão `local_b5ab16cd` parou no loop da suíte (32/118) com o teste do 422 a fazer; cobrada em 29/11 para retomar. |
-| Composição por tipo legível | worktree `composicao-por-tipo-legivel`, branch local `feat/composicao-por-tipo-legivel` | Demanda 6. Não commitado; 10 testes vermelhos em `ComposicaoPorTipo.test.jsx`. |
+| Composição por tipo legível | worktree `composicao-por-tipo-legivel`, branch local `feat/composicao-por-tipo-legivel` | Demanda 6. Sessão `local_b5ab16cd` retomou sobre a base do #27. |
+| F-106: #25 ao contrato T-105 | backend: T-105 em andamento na sessão do gerente do backend, ainda sem PR | Bloqueado: o contrato-alvo (reaproveitar e cancelar pendente, `{codigo}` no 409, datas com offset) não está na `main` do backend. Começa quando o PR do T-105 existir: implementador opus no `claude/trusting-chaum-e8f2d0`, teste vermelho primeiro, revisor opus. |
 
 ## Demandas (lote de 2026-11-29)
 
@@ -37,9 +38,9 @@ Ordem pedida: 1, 3, 4, 5, 6. Relatório único no fim.
 |---|---------|-------------|----------|
 | 1 | Revisar o #27 (revisor opus + suíte completa) | gerente → revisor opus | feito: aprovar com ressalvas; CI verde |
 | 2 | Reexecutar o CI do #25 e do #26 | gerente | feito: os dois verdes |
-| 3 | #25: 409 `TERMOS_PENDENTES` no assinar abre o aceite da versão vigente e refaz o checkout | implementador fable (dinheiro) + revisor opus | implementado e verde nos arquivos tocados; suíte completa rodando, depois commit e revisor |
+| 3 | #25: 409 `TERMOS_PENDENTES` no assinar abre o aceite da versão vigente e refaz o checkout | implementador fable (dinheiro) + revisor opus | enviado em `6470e4d` (55 testes verdes nos arquivos tocados; suíte completa fica com o CI, por RAM); falta o revisor |
 | 4 | #26: contrato do B6 (`pendente`, `versaoTermosAceita`, 400 `VERSAO_CONSENTIMENTO_INVALIDA`) | implementador opus + revisor opus (worktree isolado `agent-a89a51ecfc48bc38b`) | implementado; suíte completa rodando, depois push e revisor |
-| 5 | PR do esqueci minha senha (contrato fixo, backend em paralelo, prints nas 4 larguras) | sessão "Investimentos: portfólio, gráficos e senha" (`local_b5ab16cd`) | avisada da regra de modelos; revisão opus antes do PR |
+| 5 | PR do esqueci minha senha (contrato fixo, backend em paralelo, prints nas 4 larguras) | sessão "Investimentos: portfólio, gráficos e senha" (`local_b5ab16cd`) | PR #30 aberto, CI verde; revisor opus rodando |
 | 6 | Composição por tipo em PR próprio (rosca por tipo, barras top 10 + "Outros", paleta sem cor repetida, claro e escuro) | sessão `local_b5ab16cd` | avisada; implementador e revisor opus |
 | 7 | Descartar o worktree `agent-a376354d8a40deba9` | gerente | feito; patch da sobra guardado no scratchpad do gerente |
 | 8 | Fonte de contratos | — | `docs/contratos/` do backend quando existir; até lá `API-ENDPOINTS.md` e os PRs |
@@ -64,6 +65,9 @@ Local: `compartilhamentoOculto.test.jsx` estourou o tempo por carga da máquina 
 ## Achados de máquina
 
 - RAM livre entre 0,6 e 1,4 GB com várias suítes Vitest de sessões diferentes: "Failed to start forks worker". Suíte completa só com mais de 2 GB livres, `--maxWorkers=1 --pool=forks`; uma suíte por vez quando der.
+- 29/11 à tarde: RAM livre de 0,2 a 0,3 GB. A suíte do #25 rodou ~50 min sem terminar e foi encerrada; com essa RAM, a suíte completa fica com o CI do PR e o local roda só os arquivos tocados.
+- Os dois implementadores pararam no limite de uso de 5 h e foram retomados depois da renovação.
+- Agentes em paralelo gravaram o mesmo `suite.log` no scratchpad do gerente. Cada agente deve usar um log com nome próprio.
 
 ## Decisões provisórias
 
@@ -74,3 +78,4 @@ Local: `compartilhamentoOculto.test.jsx` estourou o tempo por carga da máquina 
 - 2026-11-29: quadro criado no levantamento inicial.
 - 2026-11-29: lote de demandas 1–8 e regra de modelos registrados; CI do #25 e do #26 reexecutado (verde); worktree `agent-a376354d8a40deba9` descartado.
 - 2026-11-29: reinício do PC; #27 revisado; #25 e #26 implementados, aguardando suíte; esqueci-senha cobrado da sessão delegada.
+- 2026-11-29: #25 enviado (`6470e4d`); PR #30 aberto com CI verde; F-106 registrado e bloqueado pelo T-105 do backend.
