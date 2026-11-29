@@ -97,8 +97,9 @@ const RedefinirSenha = () => {
       const codigo = err?.response?.data?.erro;
       if (status === 400 && codigo === 'TOKEN_INVALIDO') {
         setToken('');
-      } else if (status === 400) {
-        // SENHA_INVALIDA ou corpo de Bean Validation sem código: mostra a política.
+      } else if (status === 400 || status === 422) {
+        // SENHA_INVALIDA, corpo de Bean Validation sem código ou o 422 que a
+        // SenhaInvalidaException do backend devolve hoje: mostra a política.
         setSenhaRecusada(true);
         senhaRef.current?.focus();
       } else {

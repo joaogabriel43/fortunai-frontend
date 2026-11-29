@@ -181,6 +181,17 @@ describe('RedefinirSenha', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(MENSAGEM_POLITICA);
     });
 
+    it('422 sem código (SenhaInvalidaException atual do backend) → mensagem da política', async () => {
+      api.post.mockRejectedValue(erroHttp(422, { error: 'Unprocessable Entity', message: 'Senha fora da política' }));
+      renderPagina(`/redefinir-senha#token=${TOKEN}`);
+
+      preencher('novaSenha1');
+      enviar();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(MENSAGEM_POLITICA);
+      expect(screen.queryByText(/link inválido ou expirado/i)).toBeNull();
+    });
+
     it('500 → erro genérico, formulário segue disponível', async () => {
       api.post.mockRejectedValue(erroHttp(500, {}));
       renderPagina(`/redefinir-senha#token=${TOKEN}`);
