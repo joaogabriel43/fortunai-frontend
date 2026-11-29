@@ -306,7 +306,7 @@ const Dashboard = () => {
           <SectionHead
             id="secao-composicao"
             titulo="Composição por ativo"
-            descricao="Distribuição da carteira por ticker, posição a posição"
+            descricao="Por tipo de ativo e as maiores posições, ticker a ticker"
           />
           <Paper sx={painelSx}>
             {erros.portfolio ? (
@@ -315,7 +315,7 @@ const Dashboard = () => {
                 onTentarNovamente={recarregar}
               />
             ) : listaComposicao.length > 0 ? (
-              <ComposicaoCard data={listaComposicao} totalInvestido={totalInvestido ?? undefined} />
+              <ComposicaoCard data={listaComposicao} />
             ) : (
               <EmptyState compact mensagem="Adicione ativos para ver sua composição" icone={PieChartIcon} />
             )}

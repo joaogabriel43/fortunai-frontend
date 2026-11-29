@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createAppTheme, getTokens } from '../theme'
+import { GRUPOS_ATIVO, GRUPO_OUTROS } from '../constants/gruposAtivo'
 
 // Luminancia relativa e razao de contraste conforme WCAG 2.x (SC 1.4.3).
 const channel = (v) => {
@@ -109,5 +110,54 @@ describe('regressao de valores', () => {
   it('o tom original reprova no claro (motivo da existencia dos tokens)', () => {
     const { colors } = getTokens('light')
     expect(ratio(STATUS_MAIN.success, colors.surface)).toBeLessThan(4.5)
+  })
+})
+
+// Cor por TIPO de ativo (rosca e barras da composicao): marca grafica, nao texto.
+const TIPO_ATIVO_HEX = {
+  light: {
+    ACAO: '#0BA589',
+    FUNDO_IMOBILIARIO: '#CC7B4B',
+    RENDA_FIXA: '#0749AC',
+    EXTERIOR: '#C26CE5',
+    CRIPTOMOEDA: '#7F2771',
+    OUTROS: '#626764',
+  },
+  dark: {
+    ACAO: '#179E69',
+    FUNDO_IMOBILIARIO: '#BC5806',
+    RENDA_FIXA: '#175FD2',
+    EXTERIOR: '#9579FE',
+    CRIPTOMOEDA: '#E05AAE',
+    OUTROS: '#646966',
+  },
+}
+const TIPOS = [...GRUPOS_ATIVO.map((grupo) => grupo.tipo), GRUPO_OUTROS.tipo]
+
+describe.each(['light', 'dark'])('paleta por tipo de ativo — tema %s', (mode) => {
+  const { colors } = getTokens(mode)
+  const theme = createAppTheme(mode)
+
+  it('tem exatamente uma cor por tipo de GRUPOS_ATIVO mais o neutro de Outros', () => {
+    expect(Object.keys(colors.tipoAtivo)).toEqual(TIPOS)
+  })
+
+  it.each(TIPOS)('%s e o hex validado e passa >= 3:1 sobre a superficie do card', (tipo) => {
+    expect(colors.tipoAtivo[tipo]).toBe(TIPO_ATIVO_HEX[mode][tipo])
+    expect(ratio(colors.tipoAtivo[tipo], colors.surface)).toBeGreaterThanOrEqual(3)
+  })
+
+  it('as seis cores sao distintas entre si', () => {
+    expect(new Set(Object.values(colors.tipoAtivo)).size).toBe(6)
+  })
+
+  it('nenhuma cor de tipo reaproveita um tom de status', () => {
+    for (const hex of Object.values(colors.tipoAtivo)) {
+      expect(Object.values(STATUS_MAIN)).not.toContain(hex)
+    }
+  })
+
+  it('palette.tipoAtivo espelha getTokens().colors.tipoAtivo', () => {
+    expect(theme.palette.tipoAtivo).toMatchObject(colors.tipoAtivo)
   })
 })

@@ -184,4 +184,43 @@ describe('useDashboardData', () => {
       expect(result.current.maiorGastoDoMes).toBeNull()
     })
   })
+
+  it('anota o tipo de cada ativo da composição a partir da carteira', async () => {
+    const base = respostaDe({
+      summary: { contas: [] },
+      transacoes: [],
+      portfolio: [{ name: 'PETR4', value: 605 }, { name: 'NOVO3', value: 10 }],
+      evolucao: [],
+    })
+    api.get.mockImplementation((url) => (url === `/investimentos/dashboard/${USUARIO.id}`
+      ? Promise.resolve({ data: [{ ticker: 'PETR4', tipoAtivo: 'ACAO' }] })
+      : base(url)))
+
+    const { result } = renderHook(() => useDashboardData())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    // Ticker fora da carteira fica sem tipo (a tela o põe em "Outros").
+    expect(result.current.portfolioComposition).toEqual([
+      { name: 'PETR4', value: 605, tipoAtivo: 'ACAO' },
+      { name: 'NOVO3', value: 10, tipoAtivo: undefined },
+    ])
+  })
+
+  it('carteira indisponível não derruba a composição nem vira erro do painel', async () => {
+    const base = respostaDe({
+      summary: { contas: [] },
+      transacoes: [],
+      portfolio: [{ name: 'PETR4', value: 605 }],
+      evolucao: [],
+    })
+    api.get.mockImplementation((url) => (url.startsWith('/investimentos/dashboard/')
+      ? Promise.reject(new Error('502'))
+      : base(url)))
+
+    const { result } = renderHook(() => useDashboardData())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+
+    expect(result.current.portfolioComposition).toEqual([{ name: 'PETR4', value: 605, tipoAtivo: undefined }])
+    expect(result.current.erros.portfolio).toBe(false)
+  })
 })

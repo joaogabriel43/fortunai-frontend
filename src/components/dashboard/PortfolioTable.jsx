@@ -47,6 +47,9 @@ const agruparPorTipo = (portfolio) =>
         })
         .filter((grupo) => grupo.ativos.length > 0);
 
+// Lucro/prejuízo com sinal explícito: a cor não é o único indício do sentido.
+const formatLucro = (valor) => formatBRL(valor, { signDisplay: 'exceptZero' });
+
 const PortfolioTable = ({
     onSellRequest = () => {},
     onEditRequest = null,
@@ -192,7 +195,7 @@ const PortfolioTable = ({
                                             component="span"
                                             sx={{ color: grupo.lucro >= 0 ? 'statusText.positive' : 'statusText.negative' }}
                                         >
-                                            {formatBRL(grupo.lucro)}
+                                            {formatLucro(grupo.lucro)}
                                         </Box>
                                     </Box>
                                 </TableCell>
@@ -213,7 +216,7 @@ const PortfolioTable = ({
                                         color: grupo.lucro >= 0 ? 'statusText.positive' : 'statusText.negative',
                                     }}
                                 >
-                                    {formatBRL(grupo.lucro)}
+                                    {formatLucro(grupo.lucro)}
                                 </TableCell>
                                 <TableCell />
                             </TableRow>
@@ -229,7 +232,7 @@ const PortfolioTable = ({
                                         }}
                                     >
                                         <TableCell sx={{ fontWeight: 600, pl: '50px' }}>{ativo.ticker}</TableCell>
-                                        <TableCell align="right">{formatQuantidade(ativo.quantidade)}</TableCell>
+                                        <TableCell align="right" sx={monoSx}>{formatQuantidade(ativo.quantidade)}</TableCell>
                                         <TableCell align="right" sx={monoSx}>{formatBRL(ativo.precoMedio)}</TableCell>
                                         <TableCell align="right" sx={monoSx}>{formatBRL(ativo.totalAtual)}</TableCell>
                                         <TableCell
@@ -240,7 +243,7 @@ const PortfolioTable = ({
                                                 fontWeight: 600,
                                             }}
                                         >
-                                            {formatBRL(lucro)} ({formatPercent(ativo.variacaoPercentual)})
+                                            {formatLucro(lucro)} ({formatPercent(ativo.variacaoPercentual)})
                                         </TableCell>
                                         <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                                             {onEditRequest && (

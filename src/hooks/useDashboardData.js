@@ -49,11 +49,12 @@ export function useDashboardData() {
   const fetchData = useCallback(async (usuarioId) => {
     setState((prev) => ({ ...prev, loading: true }))
 
-    const [summaryRes, transacoesRes, portfolioRes, evolucaoRes] = await Promise.allSettled([
+    const [summaryRes, transacoesRes, portfolioRes, evolucaoRes, carteiraRes] = await Promise.allSettled([
       api.get('/dashboard/summary'),
       api.get(`/orcamento/transacoes/${usuarioId}`),
       api.get('/dashboard/portfolio-composition'),
       api.get(`/orcamento/evolucao-saldo/${usuarioId}`),
+      api.get(`/investimentos/dashboard/${usuarioId}`),
     ])
 
     const erros = {
@@ -71,8 +72,20 @@ export function useDashboardData() {
       ? transacoesRes.value.data
       : null
     const transacoes = transacoesBrutas ?? []
+    // A carteira entra só para dizer o tipo de cada ticker (a composição não o
+    // traz). Falha ou corpo fora do contrato -> mapa vazio: o ativo fica sem
+    // tipo e aparece em "Outros"; não é erro do painel.
+    const tipoPorTicker = new Map(
+      carteiraRes.status === 'fulfilled' && Array.isArray(carteiraRes.value?.data)
+        ? carteiraRes.value.data.map((ativo) => [ativo?.ticker, ativo?.tipoAtivo])
+        : [],
+    )
     const portfolioComposition = portfolioRes.status === 'fulfilled' && Array.isArray(portfolioRes.value?.data)
-      ? portfolioRes.value.data.map((item) => ({ ...item, value: normalizarValor(item?.value) }))
+      ? portfolioRes.value.data.map((item) => ({
+          ...item,
+          value: normalizarValor(item?.value),
+          tipoAtivo: tipoPorTicker.get(item?.name),
+        }))
       : null
     const evolucaoSaldo = evolucaoRes.status === 'fulfilled' && Array.isArray(evolucaoRes.value?.data)
       ? evolucaoRes.value.data
