@@ -24,6 +24,9 @@ export const CODIGO_PAGAMENTOS_DESABILITADOS = 'PAGAMENTOS_DESABILITADOS'
 /** Código do 409 do cancelamento com reembolso pedido fora dos 7 dias. */
 export const CODIGO_REEMBOLSO_INDISPONIVEL = 'REEMBOLSO_INDISPONIVEL'
 
+/** Código do 409 do checkout quando falta aceitar a versão vigente dos termos (fortunai#71). */
+export const CODIGO_TERMOS_PENDENTES = 'TERMOS_PENDENTES'
+
 /**
  * Só redireciona para o checkout do Mercado Pago. A URL vem do nosso backend, mas
  * conferir o destino barra um open redirect caso a resposta seja adulterada.
@@ -42,7 +45,7 @@ export const isCheckoutUrlConfiavel = (url) => {
 /**
  * Classifica um erro dos endpoints de assinatura em um motivo que a tela sabe mostrar.
  * Erros do backend vêm como `{ timestamp, status, erro }`.
- * @returns {'desabilitado'|'gateway'|'reembolso-indisponivel'|'conflito'|'limite'|'sem-assinatura'|'erro'}
+ * @returns {'desabilitado'|'gateway'|'reembolso-indisponivel'|'termos-pendentes'|'conflito'|'limite'|'sem-assinatura'|'erro'}
  */
 export const motivoErroAssinatura = (error) => {
   const status = error?.response?.status
@@ -50,6 +53,7 @@ export const motivoErroAssinatura = (error) => {
   if (status === 503 && codigo === CODIGO_PAGAMENTOS_DESABILITADOS) return 'desabilitado'
   if (status === 502) return 'gateway'
   if (status === 409 && codigo === CODIGO_REEMBOLSO_INDISPONIVEL) return 'reembolso-indisponivel'
+  if (status === 409 && codigo === CODIGO_TERMOS_PENDENTES) return 'termos-pendentes'
   if (status === 409) return 'conflito'
   if (status === 429) return 'limite'
   if (status === 404) return 'sem-assinatura'
@@ -71,7 +75,10 @@ export const assinaturaService = {
   ofertas: () =>
     api.get('/plano/assinatura/ofertas').then((r) => r.data),
 
-  /** POST /plano/assinatura → 201 `{ assinaturaId, checkoutUrl }`. */
+  /**
+   * POST /plano/assinatura → 201 `{ assinaturaId, checkoutUrl }`.
+   * 409 TERMOS_PENDENTES: falta o aceite da versão vigente dos termos; o gateway não é chamado.
+   */
   iniciar: (ciclo) =>
     api.post('/plano/assinatura', { ciclo }).then((r) => r.data),
 

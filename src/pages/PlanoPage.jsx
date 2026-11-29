@@ -12,6 +12,8 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import usePlano from '../hooks/usePlano'
 import usePagamentosHabilitados from '../hooks/usePagamentosHabilitados'
 import { formatBRL } from '../components/ui'
+import ConsentimentoModal from '../components/ConsentimentoModal'
+import api from '../services/api'
 import {
   assinaturaService, CICLOS, isCheckoutUrlConfiavel, motivoErroAssinatura,
 } from '../services/assinaturaService'
@@ -66,6 +68,7 @@ const MENSAGEM_ERRO_ASSINATURA = {
   desabilitado: 'A assinatura está indisponível no momento. Tente novamente mais tarde.',
   gateway: 'O Mercado Pago não respondeu agora. Tente novamente em instantes.',
   conflito: 'Você já tem uma assinatura em vigor. Veja os detalhes em Configurações > Conta.',
+  'termos-pendentes': 'Não foi possível confirmar o aceite dos termos. Tente novamente.',
   limite: 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.',
   erro: 'Não foi possível abrir o pagamento agora. Tente novamente.',
 }
@@ -94,8 +97,12 @@ const rotuloAssinar = (nome, preco, meio) => `Assinar ${nome}${preco ? ` ${preco
 function BotoesAssinatura({ isPremium, ofertas }) {
   const [iniciando, setIniciando] = useState(null)
   const [erro, setErro] = useState('')
+  // Aceite dos termos pedido pelo checkout: { ciclo, versaoTermos, versaoPrivacidade } ou null.
+  const [aceite, setAceite] = useState(null)
 
-  const assinar = async (ciclo) => {
+  // `jaAceitou`: segunda tentativa, logo depois do aceite. Outro 409 TERMOS_PENDENTES
+  // nela vira mensagem de erro em vez de reabrir o modal (sem laço).
+  const assinar = async (ciclo, jaAceitou = false) => {
     setErro('')
     setIniciando(ciclo)
     try {
@@ -104,9 +111,29 @@ function BotoesAssinatura({ isPremium, ofertas }) {
       // Fica em "iniciando" de propósito: a página está saindo para o checkout.
       window.location.assign(checkoutUrl)
     } catch (error) {
-      setErro(MENSAGEM_ERRO_ASSINATURA[motivoErroAssinatura(error)] ?? MENSAGEM_ERRO_ASSINATURA.erro)
+      const motivo = motivoErroAssinatura(error)
+      if (motivo === 'termos-pendentes' && !jaAceitou) {
+        try {
+          // A versão a aceitar vem do backend: gravar outra dá 400.
+          const { data } = await api.get('/conta/consentimento/status')
+          if (data?.versaoTermos && data?.versaoPrivacidade) {
+            setAceite({ ciclo, versaoTermos: data.versaoTermos, versaoPrivacidade: data.versaoPrivacidade })
+            setIniciando(null)
+            return
+          }
+        } catch {
+          // Sem a versão vigente não há o que aceitar: cai na mensagem de erro abaixo.
+        }
+      }
+      setErro(MENSAGEM_ERRO_ASSINATURA[motivo] ?? MENSAGEM_ERRO_ASSINATURA.erro)
       setIniciando(null)
     }
+  }
+
+  const aoAceitarTermos = () => {
+    const { ciclo } = aceite
+    setAceite(null)
+    assinar(ciclo, true)
   }
 
   if (isPremium) {
@@ -154,6 +181,13 @@ function BotoesAssinatura({ isPremium, ofertas }) {
       </Typography>
       {aviso && <Alert severity="info">{aviso}</Alert>}
       {erro && <Alert severity="error" role="alert">{erro}</Alert>}
+      <ConsentimentoModal
+        open={aceite !== null}
+        versaoTermos={aceite?.versaoTermos}
+        versaoPrivacidade={aceite?.versaoPrivacidade}
+        onAceitar={aoAceitarTermos}
+        onFechar={() => setAceite(null)}
+      />
     </Box>
   )
 }

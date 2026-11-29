@@ -9,7 +9,10 @@ import PlanoPage from '../PlanoPage'
 import usePlano from '../../hooks/usePlano'
 import usePagamentosHabilitados from '../../hooks/usePagamentosHabilitados'
 import { assinaturaService } from '../../services/assinaturaService'
+import api from '../../services/api'
 
+// O aceite dos termos (ConsentimentoModal) e a consulta da versão vigente falam direto com a api.
+vi.mock('../../services/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 // Este arquivo cobre os pagamentos LIBERADOS; PlanoPage.test.jsx cobre o padrão (upgrade por e-mail).
 // A chave dupla (constante + /api/features) é testada em usePagamentosHabilitados.test.js.
 vi.mock('../../hooks/usePlano', () => ({ default: vi.fn() }))
@@ -152,6 +155,101 @@ describe('PlanoPage com pagamentos liberados', () => {
     renderPage()
     await waitFor(() => expect(assinaturaService.ofertas).toHaveBeenCalled())
     expect(screen.queryByRole('button', { name: /Assinar mensal/ })).not.toBeInTheDocument()
+  })
+})
+
+describe('PlanoPage: 409 TERMOS_PENDENTES no checkout (fortunai#71)', () => {
+  const URL_MP = 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=abc'
+  const ERRO_TERMOS = 'Não foi possível confirmar o aceite dos termos. Tente novamente.'
+  const termosPendentes = () => erroHttp(409, { erro: 'TERMOS_PENDENTES' })
+
+  beforeEach(() => {
+    api.get.mockResolvedValue({
+      data: { consentido: false, versaoTermos: '2.0', versaoPrivacidade: '2.1', pendente: true, versaoTermosAceita: '1.0' },
+    })
+    api.post.mockResolvedValue({ data: null })
+  })
+
+  const abrirModal = async () => {
+    renderPage()
+    await userEvent.click(await botaoPronto(ANUAL))
+    return screen.findByTestId('consentimento-titulo')
+  }
+  const aceitar = async () => {
+    await userEvent.click(screen.getByRole('checkbox'))
+    await userEvent.click(screen.getByRole('button', { name: 'Aceitar e continuar' }))
+  }
+
+  it('abre o modal de aceite com a versão vigente, sem erro e sem redirecionar', async () => {
+    assinaturaService.iniciar.mockRejectedValue(termosPendentes())
+    await abrirModal()
+    expect(api.get).toHaveBeenCalledWith('/conta/consentimento/status')
+    expect(screen.getByText(/Termos de Uso — versão 2[.]0/)).toBeInTheDocument()
+    expect(screen.getByText(/Política de Privacidade — versão 2[.]1/)).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('aceite grava a versão vigente e refaz o checkout uma vez', async () => {
+    assinaturaService.iniciar
+      .mockRejectedValueOnce(termosPendentes())
+      .mockResolvedValueOnce({ assinaturaId: 1, checkoutUrl: URL_MP })
+    await abrirModal()
+    await aceitar()
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(URL_MP))
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(api.post).toHaveBeenCalledWith('/conta/consentimento', { versaoTermos: '2.0', versaoPrivacidade: '2.1' })
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+    expect(assinaturaService.iniciar).toHaveBeenNthCalledWith(2, 'ANUAL')
+    expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
+  })
+
+  it('fechar o modal sem aceitar: sem checkout, sem erro, botões de volta', async () => {
+    assinaturaService.iniciar.mockRejectedValue(termosPendentes())
+    await abrirModal()
+    await userEvent.click(screen.getByRole('button', { name: 'Agora não' }))
+    await waitFor(() => expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument())
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+    expect(api.post).not.toHaveBeenCalled()
+    expect(assign).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
+    expect(screen.getByRole('button', { name: MENSAL })).toBeEnabled()
+  })
+
+  it('409 repetido depois do aceite: mostra o erro e não entra em laço', async () => {
+    assinaturaService.iniciar.mockRejectedValue(termosPendentes())
+    await abrirModal()
+    await aceitar()
+    expect(await screen.findByRole('alert')).toHaveTextContent(ERRO_TERMOS)
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
+    expect(assign).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
+  })
+
+  it('outro erro no segundo checkout: mostra a mensagem dele', async () => {
+    assinaturaService.iniciar
+      .mockRejectedValueOnce(termosPendentes())
+      .mockRejectedValueOnce(erroHttp(502, { erro: 'GATEWAY_INDISPONIVEL' }))
+    await abrirModal()
+    await aceitar()
+    expect(await screen.findByRole('alert'))
+      .toHaveTextContent('O Mercado Pago não respondeu agora. Tente novamente em instantes.')
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+  })
+
+  it('versão vigente indisponível: erro, sem abrir o modal com versão inventada', async () => {
+    assinaturaService.iniciar.mockRejectedValue(termosPendentes())
+    api.get.mockRejectedValue(erroHttp(500))
+    renderPage()
+    await userEvent.click(await botaoPronto(ANUAL))
+    expect(await screen.findByRole('alert')).toHaveTextContent(ERRO_TERMOS)
+    expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
   })
 })
 
