@@ -81,6 +81,24 @@ describe('ConsentimentoModal', () => {
     })
   })
 
+  // Versão 2.0 = Termos/Política do plano pago (ADR-073). Tem de bater com o backend.
+  it('envia e exibe a versão 2.0 dos documentos', async () => {
+    render(<ConsentimentoModal open={true} onAceitar={onAceitar} />)
+
+    expect(screen.getByText(/Termos de Uso — versão 2\.0/)).toBeInTheDocument()
+    expect(screen.getByText(/Política de Privacidade — versão 2\.0/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith('/conta/consentimento', {
+        versaoTermos: '2.0',
+        versaoPrivacidade: '2.0',
+      })
+    })
+  })
+
   // 5. Após aceitar → callback onAceitar é chamado
   it('após POST bem-sucedido chama callback onAceitar', async () => {
     render(<ConsentimentoModal open={true} onAceitar={onAceitar} />)
@@ -90,6 +108,41 @@ describe('ConsentimentoModal', () => {
 
     await waitFor(() => {
       expect(onAceitar).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  // B6 do backend (fortunai#71): aceite com versão diferente da vigente → 400 VERSAO_CONSENTIMENTO_INVALIDA
+  describe('regressão: versão do consentimento diferente da vigente', () => {
+    it('400 VERSAO_CONSENTIMENTO_INVALIDA mostra mensagem específica e pede recarga do status', async () => {
+      const onVersaoInvalida = vi.fn()
+      api.post.mockRejectedValueOnce({
+        response: { status: 400, data: { erro: 'VERSAO_CONSENTIMENTO_INVALIDA' } },
+      })
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} onVersaoInvalida={onVersaoInvalida} />)
+
+      fireEvent.click(screen.getByRole('checkbox'))
+      fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+
+      expect(await screen.findByText(
+        'A versão dos Termos de Uso ou da Política de Privacidade mudou. Recarregue a página para ler a versão vigente e aceitar de novo.'
+      )).toBeInTheDocument()
+      expect(onVersaoInvalida).toHaveBeenCalledTimes(1)
+      expect(onAceitar).not.toHaveBeenCalled()
+      expect(api.post).toHaveBeenCalledTimes(1)
+    })
+
+    it('outro erro mantém a mensagem genérica e não recarrega o status', async () => {
+      const onVersaoInvalida = vi.fn()
+      api.post.mockRejectedValueOnce({ response: { status: 500, data: {} } })
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} onVersaoInvalida={onVersaoInvalida} />)
+
+      fireEvent.click(screen.getByRole('checkbox'))
+      fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+
+      expect(await screen.findByText(
+        'Não foi possível registrar seu consentimento. Tente novamente.'
+      )).toBeInTheDocument()
+      expect(onVersaoInvalida).not.toHaveBeenCalled()
     })
   })
 
