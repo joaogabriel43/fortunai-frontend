@@ -13,12 +13,22 @@ const VERSAO_PRIVACIDADE = '1.0'
 /**
  * Modal obrigatório de consentimento LGPD (Art. 8°).
  * Exibido quando o usuário não consentiu com a versão vigente dos Termos.
- * NÃO pode ser fechado sem aceitar — sem botão X.
+ * Sem `onFechar` NÃO pode ser fechado sem aceitar — sem botão X.
  *
  * @param {boolean}  open      - controlado pelo pai (App ou AuthContext)
  * @param {function} onAceitar - chamado após POST /api/conta/consentimento com sucesso
+ * @param {string}   [versaoTermos]      - versão vigente a gravar (padrão: a constante)
+ * @param {string}   [versaoPrivacidade] - idem, para a Política de Privacidade
+ * @param {function} [onFechar] - torna o modal dispensável: mostra "Agora não" e aceita
+ *                                Esc/clique fora. Para aceite pedido por um fluxo (checkout).
  */
-const ConsentimentoModal = ({ open, onAceitar }) => {
+const ConsentimentoModal = ({
+  open,
+  onAceitar,
+  versaoTermos = VERSAO_TERMOS,
+  versaoPrivacidade = VERSAO_PRIVACIDADE,
+  onFechar,
+}) => {
   const [aceito, setAceito] = useState(false)
   const [loading, setLoading] = useState(false)
   const [erro, setErro] = useState(null)
@@ -33,8 +43,8 @@ const ConsentimentoModal = ({ open, onAceitar }) => {
     setErro(null)
     try {
       await api.post('/conta/consentimento', {
-        versaoTermos: VERSAO_TERMOS,
-        versaoPrivacidade: VERSAO_PRIVACIDADE,
+        versaoTermos,
+        versaoPrivacidade,
       })
       onAceitar?.()
     } catch {
@@ -49,7 +59,8 @@ const ConsentimentoModal = ({ open, onAceitar }) => {
       open={open}
       maxWidth="sm"
       fullWidth
-      // Sem onClose — modal obrigatório, não pode ser fechado sem aceitar
+      // Sem onFechar não há onClose — modal obrigatório, não pode ser fechado sem aceitar
+      onClose={onFechar}
       PaperProps={{
         sx: (t) => ({
           borderRadius: 3,
@@ -74,10 +85,10 @@ const ConsentimentoModal = ({ open, onAceitar }) => {
 
         <Box sx={{ mb: 2.5 }}>
           <Link href="/termos" target="_blank" rel="noopener" sx={{ display: 'block', mb: 0.5 }}>
-            📄 Termos de Uso — versão {VERSAO_TERMOS}
+            📄 Termos de Uso — versão {versaoTermos}
           </Link>
           <Link href="/privacidade" target="_blank" rel="noopener">
-            🔒 Política de Privacidade — versão {VERSAO_PRIVACIDADE}
+            🔒 Política de Privacidade — versão {versaoPrivacidade}
           </Link>
         </Box>
 
@@ -115,6 +126,11 @@ const ConsentimentoModal = ({ open, onAceitar }) => {
         >
           {loading ? <CircularProgress size={20} color="inherit" /> : 'Aceitar e continuar'}
         </Button>
+        {onFechar && (
+          <Button fullWidth disabled={loading} onClick={onFechar} sx={{ mt: 1 }}>
+            Agora não
+          </Button>
+        )}
       </DialogContent>
     </Dialog>
   )

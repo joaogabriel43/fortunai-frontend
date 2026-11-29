@@ -115,4 +115,28 @@ describe('ConsentimentoModal', () => {
     expect(termosLinks.length).toBeGreaterThan(0)
     expect(privacidadeLinks.length).toBeGreaterThan(0)
   })
+
+  describe('aceite pedido por um fluxo (checkout do Premium)', () => {
+    it('grava as versões vigentes recebidas por prop', async () => {
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} versaoTermos="2.0" versaoPrivacidade="2.1" />)
+
+      fireEvent.click(screen.getByRole('checkbox'))
+      fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+
+      await waitFor(() => {
+        expect(api.post).toHaveBeenCalledWith('/conta/consentimento', { versaoTermos: '2.0', versaoPrivacidade: '2.1' })
+      })
+    })
+
+    it('com onFechar mostra "Agora não", que fecha sem registrar aceite', () => {
+      const onFechar = vi.fn()
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} onFechar={onFechar} />)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Agora não' }))
+
+      expect(onFechar).toHaveBeenCalledTimes(1)
+      expect(api.post).not.toHaveBeenCalled()
+      expect(onAceitar).not.toHaveBeenCalled()
+    })
+  })
 })
