@@ -18,30 +18,32 @@ Atualizado em 2026-11-29. Mantido pelo gerente do frontend; só este arquivo é 
 
 | PR | Tema | Branch | CI | Prints | Situação |
 |----|------|--------|----|--------|----------|
-| #27 | Portfólio agrupado por tipo de ativo | `feat/portfolio-agrupado-por-tipo` | verde | `pr-assets/portfolio-agrupado` (390/1366/1920/2560, claro e escuro) | Demanda 1 feita: revisor opus aprova com ressalvas (ver Achados do #27). Portão: merge só com ok. |
-| #25 | Cobrança Premium com Mercado Pago atrás de flag (ADR-073 Fase C) | `claude/trusting-chaum-e8f2d0` @ `6470e4d` | CI do `6470e4d` verde | `pr-assets/fase-c-assinatura` (390/1366/1920; falta 2560) | Revisor opus: PEDIR MUDANÇAS (ver Achados). Correção com implementador fable. F-106 espera o T-105 do backend. Portão: dinheiro, flag e preço. Flag não muda. |
-| #30 | Esqueci minha senha | `feat/esqueci-senha` @ `4d0fcc7` | verde | `pr-assets/esqueci-senha` | Revisor opus: PEDIR MUDANÇAS (lê `erro`, o backend manda `codigo`). Correção assumida pelo gerente (implementador opus). Merge só depois do T-102 do backend na `main` e no ar. |
-| #26 | Termos e Política v2.0 para o plano pago | `claude/paid-plan-legal-docs-da85da` @ `6bb7926` | verde | não se aplica | Contrato do B6 aplicado; revisor opus: PEDIR MUDANÇAS. Correção com implementador opus. Ordem: #25 → #26 rebaseado, depois de o servidor trocar a versão para 2.0. Placeholders vazios. **Sem merge até o João mandar.** |
+| #27 | Portfólio agrupado por tipo de ativo | `feat/portfolio-agrupado-por-tipo` | verde | `pr-assets/portfolio-agrupado` (390/1366/1920/2560, claro e escuro) | Revisor opus aprova com ressalvas. Em correção (implementador opus): achados 1, 2 e 4; o 3 foi para o backlog; o 5 vai no PR. Depois, avisar o João. Portão: merge só com ok. |
+| #25 | Cobrança Premium com Mercado Pago atrás de flag (ADR-073 Fase C) | `claude/trusting-chaum-e8f2d0` @ `6470e4d` | CI do `6470e4d` verde | `pr-assets/fase-c-assinatura` (390/1366/1920; falta 2560) | Revisor opus: PEDIR MUDANÇAS (ver Achados). Prioridade nº 1: correção retomada com o implementador fable (fim do limite de 5 h); depois, revisor opus. F-106 espera o T-105 do backend. Portão: dinheiro, flag e preço. Flag não muda. |
+| #30 | Esqueci minha senha | `feat/esqueci-senha` @ `4d0fcc7` | verde | `pr-assets/esqueci-senha` | Revisor opus: PEDIR MUDANÇAS (lê `erro`, o backend manda `codigo`). Na fila, depois do #26: correção do gerente (implementador opus) e revisor. Merge só depois do T-102 do backend na `main` e no ar. |
+| #26 | Termos e Política v2.0 para o plano pago | `claude/paid-plan-legal-docs-da85da` @ `6bb7926` | verde | não se aplica | Contrato do B6 aplicado; revisor opus: PEDIR MUDANÇAS. Correção parada no meio (worktree `agent-a9ff6e1a4440743e7`, sem commit); retoma depois do #25. Ordem: #25 → #26 rebaseado, depois de o servidor trocar a versão para 2.0. Placeholders vazios. **Sem merge até o João mandar.** |
 
 ## Trabalho sem PR
 
 | Item | Onde | Situação |
 |------|------|----------|
-| Composição por tipo legível | worktree da sessão `local_b5ab16cd` (`investments-portfolio-charts-auth-1ca743`, branch `feat/composicao-legivel`); cópia antiga em `composicao-por-tipo-legivel` | Demanda 6. Sessão parou com trabalho sem commit; cobrada em 29/11 e confirmou: segue no worktree dela, base `feat/portfolio-agrupado-por-tipo` (depende do #27), prints em `pr-assets/composicao-por-tipo`. Se não houver PR, o gerente assume com implementador opus. |
-| F-106: #25 ao contrato T-105 | backend: T-105 em andamento na sessão do gerente do backend, ainda sem PR | Bloqueado: o contrato-alvo (reaproveitar e cancelar pendente, `{codigo}` no 409, datas com offset) não está na `main` do backend. Começa quando o PR do T-105 existir: implementador opus no `claude/trusting-chaum-e8f2d0`, teste vermelho primeiro, revisor opus. |
+| Composição por tipo legível | `feat/composicao-legivel` (worktree `investments-portfolio-charts-auth-1ca743`); cópia antiga em `composicao-por-tipo-legivel` | **Pausada** em 29/11 por pedido do João: commit `591c68b` em branch, sem PR; a sessão `local_b5ab16cd` encerra essa parte. Depende do #27. |
+| F-106: #25 ao contrato T-105 | backend: T-105 em andamento na sessão do gerente do backend, ainda sem branch nem PR no GitHub (conferido 29/11, 21h) | Bloqueado: o contrato-alvo (reaproveitar e cancelar pendente, `{codigo}` no 409, datas com offset) não está na `main` do backend. Começa quando o PR do T-105 existir: implementador opus no `claude/trusting-chaum-e8f2d0`, teste vermelho primeiro, revisor opus. |
 
 ## Demandas (lote de 2026-11-29)
 
-Ordem pedida: 1, 3, 4, 5, 6. Relatório único no fim.
+**Repriorizado em 29/11 à noite (primeira venda, máquina sem RAM):** revisor do #25 → F-106 quando o PR do T-105 existir → #26 ajustado ao B6 → revisor do #30. #27: corrigir 1, 2 e 4 e avisar o João para liberar o merge. Composição (6) pausada. Suíte completa só com mais de 2 GB livres; senão, arquivos tocados + CI. Relatório único quando o #25 estiver revisado e o F-106 feito ou bloqueado.
+
+Ordem anterior: 1, 3, 4, 5, 6.
 
 | # | Demanda | Responsável | Situação |
 |---|---------|-------------|----------|
 | 1 | Revisar o #27 (revisor opus + suíte completa) | gerente → revisor opus | feito: aprovar com ressalvas; CI verde |
 | 2 | Reexecutar o CI do #25 e do #26 | gerente | feito: os dois verdes |
-| 3 | #25: 409 `TERMOS_PENDENTES` no assinar abre o aceite da versão vigente e refaz o checkout | implementador fable (dinheiro) + revisor opus | enviado em `6470e4d` (55 testes verdes nos arquivos tocados; suíte completa fica com o CI, por RAM); falta o revisor |
-| 4 | #26: contrato do B6 (`pendente`, `versaoTermosAceita`, 400 `VERSAO_CONSENTIMENTO_INVALIDA`) | implementador opus + revisor opus (worktree isolado `agent-a89a51ecfc48bc38b`) | implementado; suíte completa rodando, depois push e revisor |
-| 5 | PR do esqueci minha senha (contrato fixo, backend em paralelo, prints nas 4 larguras) | sessão "Investimentos: portfólio, gráficos e senha" (`local_b5ab16cd`) | PR #30 aberto, CI verde; revisor opus rodando |
-| 6 | Composição por tipo em PR próprio (rosca por tipo, barras top 10 + "Outros", paleta sem cor repetida, claro e escuro) | sessão `local_b5ab16cd` | avisada; implementador e revisor opus |
+| 3 | #25: 409 `TERMOS_PENDENTES` no assinar abre o aceite da versão vigente e refaz o checkout | implementador fable (dinheiro) + revisor opus | `6470e4d` revisado: PEDIR MUDANÇAS; correção em andamento |
+| 4 | #26: contrato do B6 (`pendente`, `versaoTermosAceita`, 400 `VERSAO_CONSENTIMENTO_INVALIDA`) | implementador opus + revisor opus | `6bb7926` revisado: PEDIR MUDANÇAS; correção em espera |
+| 5 | PR do esqueci minha senha (contrato fixo, backend em paralelo, prints nas 4 larguras) | sessão `local_b5ab16cd` abriu; gerente assumiu a correção | PR #30 revisado: PEDIR MUDANÇAS; correção em espera |
+| 6 | Composição por tipo em PR próprio (rosca por tipo, barras top 10 + "Outros", paleta sem cor repetida, claro e escuro) | sessão `local_b5ab16cd` | pausada pelo João em 29/11 |
 | 7 | Descartar o worktree `agent-a376354d8a40deba9` | gerente | feito; patch da sobra guardado no scratchpad do gerente |
 | 8 | Fonte de contratos | — | `docs/contratos/` do backend quando existir; até lá `API-ENDPOINTS.md` e os PRs |
 
@@ -81,6 +83,11 @@ Local: `compartilhamentoOculto.test.jsx` estourou o tempo por carga da máquina 
 
 - #27: grupo "Outros" no fim; grupo vazio não aparece; sem percentual nem rentabilidade por grupo; estado recolhido não persiste; coluna "Tipo" removida; subtotal em linha extra no mobile.
 
+## Backlog
+
+- #27, achado 3: rótulos de grupo duplicados entre `src/constants/gruposAtivo.js` e `CLASSES_ATIVO` de `taxonomiaB3.js`; unificar numa fonte só.
+- #25: cada tentativa de assinar gasta 2 do limite de 5/h quando há termos pendentes.
+
 ## Histórico
 
 - 2026-11-29: quadro criado no levantamento inicial.
@@ -89,3 +96,4 @@ Local: `compartilhamentoOculto.test.jsx` estourou o tempo por carga da máquina 
 - 2026-11-29: #25 enviado (`6470e4d`); PR #30 aberto com CI verde; F-106 registrado e bloqueado pelo T-105 do backend.
 - 2026-11-29: revisores do #25, #26 e #30 pedem mudanças; correções despachadas (fable no #25, opus no #26 e #30); Composição cobrada da sessão delegada.
 - 2026-11-29: os três implementadores travaram no hook de isolamento de worktree; #25 (fable) e #26 (opus) relançados em worktree isolado próprio; #30 na fila.
+- 2026-11-29 (noite): João reprioriza para a primeira venda; composição pausada; limite de uso de 5 h derrubou os implementadores do #25 e do #26 e o #25 foi retomado; correção do #27 despachada.
