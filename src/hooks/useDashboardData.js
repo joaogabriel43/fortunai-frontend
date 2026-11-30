@@ -38,6 +38,7 @@ const estadoInicial = {
   maiorGastoDoMes: null,
   transacoes: [],
   portfolioComposition: null,
+  tiposIndisponiveis: false,
   evolucaoSaldo: null,
   usuarioId: null,
 }
@@ -73,12 +74,11 @@ export function useDashboardData() {
       : null
     const transacoes = transacoesBrutas ?? []
     // A carteira entra só para dizer o tipo de cada ticker (a composição não o
-    // traz). Falha ou corpo fora do contrato -> mapa vazio: o ativo fica sem
-    // tipo e aparece em "Outros"; não é erro do painel.
+    // traz). Falha ou corpo fora do contrato -> `tiposIndisponiveis`: o painel
+    // esconde a leitura por tipo em vez de afirmar "100% Outros" como fato.
+    const tiposIndisponiveis = carteiraRes.status !== 'fulfilled' || !Array.isArray(carteiraRes.value?.data)
     const tipoPorTicker = new Map(
-      carteiraRes.status === 'fulfilled' && Array.isArray(carteiraRes.value?.data)
-        ? carteiraRes.value.data.map((ativo) => [ativo?.ticker, ativo?.tipoAtivo])
-        : [],
+      tiposIndisponiveis ? [] : carteiraRes.value.data.map((ativo) => [ativo?.ticker, ativo?.tipoAtivo]),
     )
     const portfolioComposition = portfolioRes.status === 'fulfilled' && Array.isArray(portfolioRes.value?.data)
       ? portfolioRes.value.data.map((item) => ({
@@ -157,6 +157,7 @@ export function useDashboardData() {
       maiorGastoDoMes,
       transacoes: transacoesBrutas === null ? null : ultimas,
       portfolioComposition,
+      tiposIndisponiveis,
       evolucaoSaldo,
       usuarioId,
     })

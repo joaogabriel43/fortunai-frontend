@@ -93,6 +93,7 @@ const Dashboard = () => {
     maiorGastoDoMes,
     transacoes,
     portfolioComposition,
+    tiposIndisponiveis,
     evolucaoSaldo,
     recarregar,
   } = useDashboardData()
@@ -315,7 +316,7 @@ const Dashboard = () => {
                 onTentarNovamente={recarregar}
               />
             ) : listaComposicao.length > 0 ? (
-              <ComposicaoCard data={listaComposicao} />
+              <ComposicaoCard data={listaComposicao} tiposIndisponiveis={tiposIndisponiveis} />
             ) : (
               <EmptyState compact mensagem="Adicione ativos para ver sua composição" icone={PieChartIcon} />
             )}
