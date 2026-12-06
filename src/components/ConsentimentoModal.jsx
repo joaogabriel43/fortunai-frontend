@@ -6,7 +6,7 @@ import {
 import GavelIcon from '@mui/icons-material/Gavel'
 import api from '../services/api'
 import { alpha } from '@mui/material/styles'
-import { VERSAO_TERMOS, VERSAO_PRIVACIDADE } from '../config/documentosLegais'
+import { versoesDoStatus } from '../utils/consentimento'
 
 /**
  * Modal obrigatório de consentimento LGPD (Art. 8°).
@@ -16,11 +16,11 @@ import { VERSAO_TERMOS, VERSAO_PRIVACIDADE } from '../config/documentosLegais'
  * @param {boolean}  open      - controlado pelo pai (App ou AuthContext)
  * @param {function} onAceitar - chamado após POST /api/conta/consentimento com sucesso
  * @param {function} onVersaoInvalida - chamado no 400 VERSAO_CONSENTIMENTO_INVALIDA (pai recarrega o status)
- * @param {string}   versaoTermos / versaoPrivacidade - versões vigentes do status; padrão nas constantes
+ * @param {string}   versaoTermos / versaoPrivacidade - versões vigentes do status. Sem padrão (fail-closed):
+ *                   sem as duas, "Aceitar" fica desabilitado e nada é gravado.
  */
 const ConsentimentoModal = ({
-  open, onAceitar, onVersaoInvalida,
-  versaoTermos = VERSAO_TERMOS, versaoPrivacidade = VERSAO_PRIVACIDADE,
+  open, onAceitar, onVersaoInvalida, versaoTermos, versaoPrivacidade,
 }) => {
   const [aceito, setAceito] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -30,8 +30,10 @@ const ConsentimentoModal = ({
   // diretamente no React tree do teste (sem depender de Portal+jsdom)
   if (!open) return null
 
+  const versoes = versoesDoStatus({ versaoTermos, versaoPrivacidade })
+
   const handleAceitar = async () => {
-    if (!aceito) return
+    if (!aceito || !versoes) return
     setLoading(true)
     setErro(null)
     try {
@@ -117,7 +119,7 @@ const ConsentimentoModal = ({
         <Button
           variant="contained"
           fullWidth
-          disabled={!aceito || loading}
+          disabled={!aceito || loading || !versoes}
           onClick={handleAceitar}
           sx={{ fontWeight: 700, py: 1.25 }}
         >

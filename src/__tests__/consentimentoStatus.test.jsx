@@ -5,8 +5,11 @@ import { ThemeProvider } from '@mui/material/styles'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import theme from '../theme'
 
+// Usuário mutável: permite simular troca de conta entre renders
+const auth = vi.hoisted(() => ({ user: { id: 'user-123' } }))
+
 vi.mock('../contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'user-123' } }),
+  useAuth: () => auth,
   AuthProvider: ({ children }) => children,
 }))
 
@@ -23,23 +26,36 @@ vi.mock('../components/pwa/OfflinePage', () => ({ default: () => null }))
 import api from '../services/api'
 import { AppContent } from '../App'
 
-const renderApp = () => render(
+const arvore = () => (
   <ThemeProvider theme={theme}>
     <MemoryRouter initialEntries={['/dashboard']}>
       <AppContent><div>conteudo</div></AppContent>
     </MemoryRouter>
   </ThemeProvider>
 )
+const renderApp = () => render(arvore())
 
 const status = (data) => ({ data: { versaoTermos: '2.0', versaoPrivacidade: '2.0', ...data } })
 
+// O texto exato do 400 é do modal (muda no PR #25); as duas versões citam a "versão vigente"
+const MSG_VERSAO = /versão vigente/
+const MSG_GENERICA = 'Não foi possível registrar seu consentimento. Tente novamente.'
+const ERRO_VERSAO = { response: { status: 400, data: { erro: 'VERSAO_CONSENTIMENTO_INVALIDA' } } }
+
 // Espera a busca do status terminar antes de afirmar ausência do modal
 const esperarStatus = () => waitFor(() => expect(api.get).toHaveBeenCalledWith('/conta/consentimento/status'))
+const estabilizar = () => new Promise((r) => setTimeout(r, 50))
+
+const aceitar = () => {
+  fireEvent.click(screen.getByRole('checkbox'))
+  fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+}
 
 describe('regressão: decisão do aceite pelo status do consentimento (B6, fortunai#71)', () => {
   beforeEach(() => {
     // reset (não clear): descarta filas *Once não consumidas, que vazariam para o teste seguinte
     vi.resetAllMocks()
+    auth.user = { id: 'user-123' }
   })
 
   it('pendente: true pede novo aceite', async () => {
@@ -94,14 +110,11 @@ describe('regressão: decisão do aceite pelo status do consentimento (B6, fortu
     api.get
       .mockResolvedValueOnce(status({ consentido: false, pendente: true, versaoTermosAceita: '1.0' }))
       .mockResolvedValueOnce(status({ consentido: true, pendente: false, versaoTermosAceita: '2.0' }))
-    api.post.mockRejectedValueOnce({
-      response: { status: 400, data: { erro: 'VERSAO_CONSENTIMENTO_INVALIDA' } },
-    })
+    api.post.mockRejectedValueOnce(ERRO_VERSAO)
     renderApp()
 
     await screen.findByTestId('consentimento-titulo')
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+    aceitar()
 
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
     expect(api.get).toHaveBeenNthCalledWith(2, '/conta/consentimento/status')
@@ -119,42 +132,57 @@ describe('regressão: decisão do aceite pelo status do consentimento (B6, fortu
     renderApp()
 
     await screen.findByTestId('consentimento-titulo')
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+    aceitar()
 
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
     expect(api.post).toHaveBeenCalledWith('/conta/consentimento', { versaoTermos: '3.0', versaoPrivacidade: '3.1' })
     await waitFor(() => expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument())
   })
 
-  it('status sem as versões: aceite grava as constantes do bundle', async () => {
+  // Invertido na rodada de revisão do PR #26: antes travava o fail-open (aceite gravado com as
+  // constantes do bundle sem o servidor dizer qual versão vale). Agora: sem versão, sem modal e sem POST.
+  it('status sem as versões: não abre o modal nem grava aceite (fail-closed)', async () => {
     api.get.mockResolvedValueOnce({ data: { consentido: false } })
-    api.post.mockResolvedValueOnce({ data: {} })
     renderApp()
 
-    await screen.findByTestId('consentimento-titulo')
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+    await esperarStatus()
+    await estabilizar()
+    expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+  })
 
-    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
-    expect(api.post).toHaveBeenCalledWith('/conta/consentimento', { versaoTermos: '2.0', versaoPrivacidade: '2.0' })
+  it('status com versão em string vazia: não abre o modal nem grava aceite', async () => {
+    api.get.mockResolvedValueOnce(status({ consentido: false, pendente: true, versaoTermos: '' }))
+    renderApp()
+
+    await esperarStatus()
+    await estabilizar()
+    expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('GET do status com 500: libera o uso, sem modal e sem POST', async () => {
+    api.get.mockRejectedValueOnce({ response: { status: 500, data: {} } })
+    renderApp()
+
+    await esperarStatus()
+    await estabilizar()
+    expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
   })
 
   it('400 repetido recarrega o status uma vez por clique, sem laço', async () => {
     const pendenteV1 = status({ consentido: false, pendente: true, versaoTermosAceita: '1.0' })
     api.get.mockResolvedValue(pendenteV1)
-    api.post.mockRejectedValue({
-      response: { status: 400, data: { erro: 'VERSAO_CONSENTIMENTO_INVALIDA' } },
-    })
+    api.post.mockRejectedValue(ERRO_VERSAO)
     renderApp()
 
     await screen.findByTestId('consentimento-titulo')
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+    aceitar()
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
 
     // Espera estabilizar: nenhuma busca extra sem novo clique
-    await new Promise((r) => setTimeout(r, 50))
+    await estabilizar()
     expect(api.get).toHaveBeenCalledTimes(2)
     expect(api.post).toHaveBeenCalledTimes(1)
   })
@@ -162,19 +190,84 @@ describe('regressão: decisão do aceite pelo status do consentimento (B6, fortu
   it('400 com o status ainda pendente mantém o modal com a mensagem específica', async () => {
     const pendenteV1 = status({ consentido: false, pendente: true, versaoTermosAceita: '1.0' })
     api.get.mockResolvedValueOnce(pendenteV1).mockResolvedValueOnce(pendenteV1)
+    api.post.mockRejectedValueOnce(ERRO_VERSAO)
+    renderApp()
+
+    await screen.findByTestId('consentimento-titulo')
+    aceitar()
+
+    expect(await screen.findByText(MSG_VERSAO)).toBeInTheDocument()
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('400 VERSAO e status relido em 2.1: modal mostra 2.1 e o novo aceite envia 2.1', async () => {
+    api.get
+      .mockResolvedValueOnce(status({ consentido: false, pendente: true, versaoTermosAceita: '1.0' }))
+      .mockResolvedValueOnce(status({ consentido: false, pendente: true, versaoTermos: '2.1', versaoPrivacidade: '2.1' }))
+    api.post.mockRejectedValueOnce(ERRO_VERSAO).mockResolvedValueOnce({ data: {} })
+    renderApp()
+
+    await screen.findByTestId('consentimento-titulo')
+    aceitar()
+
+    expect(await screen.findByText(/Termos de Uso — versão 2\.1/)).toBeInTheDocument()
+    expect(screen.getByText(/Política de Privacidade — versão 2\.1/)).toBeInTheDocument()
+    expect(screen.getByText(MSG_VERSAO)).toBeInTheDocument()
+
+    // Desmarcar o aceite no 400 é do modal do PR #25 (testado lá); aqui só garante o checkbox marcado
+    const checkbox = screen.getByRole('checkbox')
+    if (!checkbox.checked) fireEvent.click(checkbox)
+    await waitFor(() => expect(screen.getByRole('button', { name: /aceitar/i })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(api.post).toHaveBeenLastCalledWith('/conta/consentimento', { versaoTermos: '2.1', versaoPrivacidade: '2.1' })
+    await waitFor(() => expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument())
+  })
+
+  it('400 de validação (error/fields) mostra a mensagem genérica e não relê o status', async () => {
+    api.get.mockResolvedValueOnce(status({ consentido: false, pendente: true }))
     api.post.mockRejectedValueOnce({
-      response: { status: 400, data: { erro: 'VERSAO_CONSENTIMENTO_INVALIDA' } },
+      response: { status: 400, data: { error: 'Validation failed', fields: { versaoTermos: 'obrigatório' } } },
     })
     renderApp()
 
     await screen.findByTestId('consentimento-titulo')
-    fireEvent.click(screen.getByRole('checkbox'))
-    fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+    aceitar()
 
-    expect(await screen.findByText(
-      'A versão dos Termos de Uso ou da Política de Privacidade mudou. Recarregue a página para ler a versão vigente e aceitar de novo.'
-    )).toBeInTheDocument()
+    expect(await screen.findByText(MSG_GENERICA)).toBeInTheDocument()
+    await estabilizar()
+    expect(api.get).toHaveBeenCalledTimes(1)
+  })
+
+  it('POST com 500 mostra a mensagem genérica e não relê o status', async () => {
+    api.get.mockResolvedValueOnce(status({ consentido: false, pendente: true }))
+    api.post.mockRejectedValueOnce({ response: { status: 500, data: {} } })
+    renderApp()
+
+    await screen.findByTestId('consentimento-titulo')
+    aceitar()
+
+    expect(await screen.findByText(MSG_GENERICA)).toBeInTheDocument()
+    await estabilizar()
+    expect(api.get).toHaveBeenCalledTimes(1)
+  })
+
+  it('troca de usuário: a resposta atrasada do usuário anterior não abre o modal do novo', async () => {
+    let resolverA
+    api.get
+      .mockReturnValueOnce(new Promise((r) => { resolverA = r }))
+      .mockResolvedValueOnce(status({ consentido: true, pendente: false }))
+    auth.user = { id: 'user-A' }
+    const { rerender } = renderApp()
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1))
+
+    auth.user = { id: 'user-B' }
+    rerender(arvore())
     await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
-    expect(api.post).toHaveBeenCalledTimes(1)
+
+    resolverA(status({ consentido: false, pendente: true }))
+    await estabilizar()
+    expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
   })
 })
