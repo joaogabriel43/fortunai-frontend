@@ -7,10 +7,11 @@ vi.mock('../../services/authService', () => ({
   default: { registrar: vi.fn() },
 }));
 vi.mock('../../services/api', () => ({
-  default: { post: vi.fn() },
+  default: { post: vi.fn(), get: vi.fn() },
 }));
 
 import authService from '../../services/authService';
+import api from '../../services/api';
 
 const renderRegistro = () =>
   render(
@@ -150,5 +151,51 @@ describe('Registro — confirmação de senha', () => {
 
     fireEvent.click(botoesMostrar[1]);
     expect(confirmarInput).toHaveAttribute('type', 'text');
+  });
+});
+
+describe('regressão: consentimento do Registro usa a versão do servidor', () => {
+  const AUTH = { headers: { Authorization: 'Bearer tok-teste' } };
+  const postConsentimento = () => api.post.mock.calls.filter(([url]) => url === '/conta/consentimento');
+
+  const registrar = async () => {
+    authService.registrar.mockResolvedValueOnce({});
+    api.post.mockImplementation((url) =>
+      Promise.resolve(url === '/auth/login' ? { data: { token: 'tok-teste' } } : { data: {} })
+    );
+    renderRegistro();
+    preencher({ senha: 'senha123' });
+    fireEvent.click(screen.getByRole('button', { name: /criar conta/i }));
+    await screen.findByText(/registrado com sucesso/i);
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('status em 2.1: o POST de consentimento sai com 2.1 e o Bearer do login', async () => {
+    api.get.mockResolvedValueOnce({ data: { consentido: false, versaoTermos: '2.1', versaoPrivacidade: '2.1' } });
+    await registrar();
+
+    expect(api.get).toHaveBeenCalledWith('/conta/consentimento/status', AUTH);
+    expect(postConsentimento()).toEqual([
+      ['/conta/consentimento', { versaoTermos: '2.1', versaoPrivacidade: '2.1' }, AUTH],
+    ]);
+  });
+
+  it('GET do status falhou: não envia consentimento', async () => {
+    api.get.mockRejectedValueOnce({ response: { status: 500, data: {} } });
+    await registrar();
+
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(postConsentimento()).toEqual([]);
+  });
+
+  it('status sem versão: não envia consentimento', async () => {
+    api.get.mockResolvedValueOnce({ data: { consentido: false } });
+    await registrar();
+
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(postConsentimento()).toEqual([]);
   });
 });
