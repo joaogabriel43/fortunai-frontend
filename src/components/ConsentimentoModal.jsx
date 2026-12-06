@@ -13,19 +13,30 @@ const VERSAO_PRIVACIDADE = '1.0'
 /**
  * Modal obrigatório de consentimento LGPD (Art. 8°).
  * Exibido quando o usuário não consentiu com a versão vigente dos Termos.
- * NÃO pode ser fechado sem aceitar — sem botão X.
+ * Sem `onFechar` NÃO pode ser fechado sem aceitar — sem botão X.
  *
  * @param {boolean}  open      - controlado pelo pai (App ou AuthContext)
  * @param {function} onAceitar - chamado após POST /api/conta/consentimento com sucesso
+ * @param {string}   [versaoTermos]      - versão vigente a gravar (padrão: a constante)
+ * @param {string}   [versaoPrivacidade] - idem, para a Política de Privacidade
+ * @param {function} [onFechar] - torna o modal dispensável: mostra "Agora não" e aceita
+ *                                Esc/clique fora. Para aceite pedido por um fluxo (checkout).
+ *                                Durante o POST do aceite o modal não fecha.
+ * @param {function} [onVersaoInvalida] - chamado quando o backend recusa a versão enviada
+ *                                (400 VERSAO_CONSENTIMENTO_INVALIDA). Devolve uma promise: o pai
+ *                                relê a versão vigente e o botão fica em loading até ela resolver.
  */
-const ConsentimentoModal = ({ open, onAceitar }) => {
+const ConsentimentoConteudo = ({
+  open,
+  onAceitar,
+  versaoTermos = VERSAO_TERMOS,
+  versaoPrivacidade = VERSAO_PRIVACIDADE,
+  onFechar,
+  onVersaoInvalida,
+}) => {
   const [aceito, setAceito] = useState(false)
   const [loading, setLoading] = useState(false)
   const [erro, setErro] = useState(null)
-
-  // Renderização condicional antes do Dialog — garante que conteúdo esteja
-  // diretamente no React tree do teste (sem depender de Portal+jsdom)
-  if (!open) return null
 
   const handleAceitar = async () => {
     if (!aceito) return
@@ -33,12 +44,28 @@ const ConsentimentoModal = ({ open, onAceitar }) => {
     setErro(null)
     try {
       await api.post('/conta/consentimento', {
-        versaoTermos: VERSAO_TERMOS,
-        versaoPrivacidade: VERSAO_PRIVACIDADE,
+        versaoTermos,
+        versaoPrivacidade,
       })
       onAceitar?.()
-    } catch {
-      setErro('Não foi possível registrar seu consentimento. Tente novamente.')
+    } catch (error) {
+      if (error?.response?.status === 400 && error.response.data?.erro === 'VERSAO_CONSENTIMENTO_INVALIDA') {
+        // A versão mostrada deixou de ser a vigente: o aceite marcado valia para o texto antigo.
+        setAceito(false)
+        if (!onVersaoInvalida) {
+          // Ninguém relê a versão aqui: prometer que ela foi atualizada seria falso.
+          setErro('Recarregue a página para carregar a versão vigente dos termos.')
+          return
+        }
+        setErro('Atualizamos para a versão vigente; leia e aceite de novo.')
+        try {
+          await onVersaoInvalida()
+        } catch {
+          setErro('Não foi possível registrar seu consentimento. Tente novamente.')
+        }
+      } else {
+        setErro('Não foi possível registrar seu consentimento. Tente novamente.')
+      }
     } finally {
       setLoading(false)
     }
@@ -49,7 +76,9 @@ const ConsentimentoModal = ({ open, onAceitar }) => {
       open={open}
       maxWidth="sm"
       fullWidth
-      // Sem onClose — modal obrigatório, não pode ser fechado sem aceitar
+      // Sem onFechar não há onClose — modal obrigatório, não pode ser fechado sem aceitar.
+      // Com o POST do aceite em andamento também não: fechar ali deixaria o fluxo seguir sozinho.
+      onClose={loading ? undefined : onFechar}
       PaperProps={{
         sx: (t) => ({
           borderRadius: 3,
@@ -74,10 +103,10 @@ const ConsentimentoModal = ({ open, onAceitar }) => {
 
         <Box sx={{ mb: 2.5 }}>
           <Link href="/termos" target="_blank" rel="noopener" sx={{ display: 'block', mb: 0.5 }}>
-            📄 Termos de Uso — versão {VERSAO_TERMOS}
+            📄 Termos de Uso — versão {versaoTermos}
           </Link>
           <Link href="/privacidade" target="_blank" rel="noopener">
-            🔒 Política de Privacidade — versão {VERSAO_PRIVACIDADE}
+            🔒 Política de Privacidade — versão {versaoPrivacidade}
           </Link>
         </Box>
 
@@ -101,7 +130,7 @@ const ConsentimentoModal = ({ open, onAceitar }) => {
         />
 
         {erro && (
-          <Typography variant="body2" color="statusText.negative" sx={{ mb: 1.5 }}>
+          <Typography role="alert" variant="body2" color="statusText.negative" sx={{ mb: 1.5 }}>
             {erro}
           </Typography>
         )}
@@ -111,13 +140,25 @@ const ConsentimentoModal = ({ open, onAceitar }) => {
           fullWidth
           disabled={!aceito || loading}
           onClick={handleAceitar}
+          // Em loading o botão só mostra o spinner: o nome acessível não pode sumir junto.
+          aria-busy={loading}
+          aria-label={loading ? 'Aceitando…' : undefined}
           sx={{ fontWeight: 700, py: 1.25 }}
         >
           {loading ? <CircularProgress size={20} color="inherit" /> : 'Aceitar e continuar'}
         </Button>
+        {onFechar && (
+          <Button fullWidth disabled={loading} onClick={onFechar} sx={{ mt: 1 }}>
+            Agora não
+          </Button>
+        )}
       </DialogContent>
     </Dialog>
   )
 }
+
+// Fechado, o conteúdo desmonta: aceite marcado, erro e loading não sobrevivem à reabertura.
+// (Também mantém o conteúdo fora do Portal quando fechado, como os testes esperam.)
+const ConsentimentoModal = (props) => (props.open ? <ConsentimentoConteudo {...props} /> : null)
 
 export default ConsentimentoModal
