@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useId, useMemo } from 'react';
 import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import Skeleton, { SkeletonTheme } from 'react-loading-skeleton';
@@ -27,8 +27,11 @@ import { GRUPOS_ATIVO, GRUPO_OUTROS, grupoDoTipo } from '../../constants/gruposA
 
 // Subtotal de exibição: soma, em centavos, valores que o backend já calculou
 // por ativo (totalAtual, lucroPrejuizo). Nenhum cálculo financeiro novo.
+// Math.round(-0.5) é -0: o módulo mantém prejuízo e lucro arredondando igual, como
+// o formatBRL de cada linha. O 0 inicial do reduce absorve o -0 (0 + -0 = 0).
+const centavos = (v) => Math.sign(v) * Math.round(Math.abs(v) * 100);
 const somar = (ativos, campo) =>
-    ativos.reduce((acc, ativo) => acc + Math.round((Number(ativo[campo]) || 0) * 100), 0) / 100;
+    ativos.reduce((acc, ativo) => acc + centavos(Number(ativo[campo]) || 0), 0) / 100;
 
 // Grupos na ordem fixa de GRUPOS_ATIVO ("Outros" por último), sem grupo vazio;
 // dentro do grupo, maior valor atual primeiro.
@@ -60,6 +63,9 @@ const PortfolioTable = ({
     // Tipos de grupo recolhidos. Começa tudo aberto; não persiste entre visitas.
     const [recolhidos, setRecolhidos] = useState(() => new Set());
     const { user } = useAuth();
+    const idBase = useId();
+    // Pelo índice, não pelo ticker: id não pode ter espaço (aria-controls é lista separada por espaço).
+    const idLinha = (tipo, indice) => `${idBase}-${tipo}-${indice}`;
 
     const grupos = useMemo(() => agruparPorTipo(portfolio || []), [portfolio]);
 
@@ -160,6 +166,8 @@ const PortfolioTable = ({
                                         <IconButton
                                             size="small"
                                             aria-expanded={!recolhido}
+                                            // Recolhido, as linhas saem do DOM: aria-controls só com alvo existente.
+                                            aria-controls={recolhido ? undefined : grupo.ativos.map((_, i) => idLinha(grupo.tipo, i)).join(' ')}
                                             aria-label={`${recolhido ? 'expandir' : 'recolher'} ${grupo.label}`}
                                             onClick={() => alternarGrupo(grupo.tipo)}
                                         >
@@ -217,11 +225,12 @@ const PortfolioTable = ({
                                 </TableCell>
                                 <TableCell />
                             </TableRow>
-                            {!recolhido && grupo.ativos.map((ativo) => {
+                            {!recolhido && grupo.ativos.map((ativo, indice) => {
                                 const lucro = ativo.lucroPrejuizo ?? 0;
                                 return (
                                     <TableRow
                                         key={ativo.ticker}
+                                        id={idLinha(grupo.tipo, indice)}
                                         data-testid={`portfolio-row-${ativo.ticker}`}
                                         sx={{
                                             '& td': { borderBottom: `1px solid ${theme.palette.lines.subtle}`, py: 1.25 },

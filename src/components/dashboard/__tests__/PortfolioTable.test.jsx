@@ -206,6 +206,78 @@ describe('PortfolioTable — agrupamento por tipo de ativo', () => {
     expect(texto('portfolio-subtotal-lucro-ACAO')).toBe('R$ 0,30');
   });
 
+  it('subtotal soma os centavos já arredondados de cada linha (0,005 + 0,005 = 0,02)', async () => {
+    // Cada linha mostra R$ 0,01. Sem o Math.round por ativo a soma crua daria 0,01;
+    // 0,10 + 0,20 não pega isso, porque o formatBRL esconde o 0,30000000000000004.
+    await renderCarteira([
+      { ticker: 'AAAA3', tipoAtivo: 'ACAO', quantidade: 1, precoMedio: 1, totalAtual: 0.005, lucroPrejuizo: 0.005 },
+      { ticker: 'BBBB3', tipoAtivo: 'ACAO', quantidade: 1, precoMedio: 1, totalAtual: 0.005, lucroPrejuizo: 0.005 },
+    ]);
+
+    expect(texto('portfolio-subtotal-valor-ACAO')).toBe('R$ 0,02');
+    expect(texto('portfolio-subtotal-lucro-ACAO')).toBe('R$ 0,02');
+  });
+
+  describe('regressão: meio centavo de prejuízo sumia do subtotal', () => {
+    const prejuizos = (...valores) =>
+      valores.map((lucroPrejuizo, i) => ({
+        ticker: `PREJ${i}`, tipoAtivo: 'ACAO', quantidade: 1, precoMedio: 1, totalAtual: 1, lucroPrejuizo,
+      }));
+
+    it('-0,005 + -0,005 = -0,02, simétrico ao lucro e na cor de prejuízo', async () => {
+      await renderCarteira(prejuizos(-0.005, -0.005));
+
+      expect(texto('portfolio-subtotal-lucro-ACAO')).toBe('-R$ 0,02');
+      expect(screen.getByTestId('portfolio-subtotal-lucro-ACAO')).toHaveStyle({
+        color: 'var(--fa-palette-statusText-negative)',
+      });
+    });
+
+    it('lucro e prejuízo de meio centavo se anulam', async () => {
+      await renderCarteira(prejuizos(0.005, -0.005));
+
+      expect(texto('portfolio-subtotal-lucro-ACAO')).toBe('R$ 0,00');
+    });
+
+    it('prejuízo menor que meio centavo vira R$ 0,00, nunca -R$ 0,00', async () => {
+      await renderCarteira(prejuizos(-0.001));
+
+      expect(texto('portfolio-subtotal-lucro-ACAO')).toBe('R$ 0,00');
+    });
+  });
+
+  it('aria-controls do botão aponta para as linhas do grupo, e só enquanto elas existem', async () => {
+    // Duas tabelas na mesma página: os ids não podem colidir.
+    api.get.mockResolvedValue({ data: carteira });
+    renderTable();
+    renderTable();
+    await waitFor(() => expect(screen.getAllByTestId('portfolio-row-PETR4')).toHaveLength(2));
+
+    const alvos = (botao) => botao.getAttribute('aria-controls').split(' ').map((id) => document.getElementById(id));
+    const botoes = screen.getAllByRole('button', { name: 'recolher Ações' });
+    expect(botoes).toHaveLength(2); // um botão por tabela: o mesmo no desktop e no mobile
+
+    botoes.forEach((botao, i) => {
+      expect(botao).toHaveAttribute('aria-controls');
+      expect(alvos(botao)).toEqual(
+        ['PETR4', 'ITUB4', 'VALE3'].map((t) => screen.getAllByTestId(`portfolio-row-${t}`)[i]),
+      );
+    });
+
+    const ids = [...document.querySelectorAll('[data-testid^="portfolio-row-"]')].map((linha) => linha.id);
+    expect(ids).toHaveLength(16);
+    expect(new Set(ids).size).toBe(16);
+
+    fireEvent.click(botoes[0]);
+    expect(screen.getByRole('button', { name: 'expandir Ações' })).not.toHaveAttribute('aria-controls');
+    expect(alvos(botoes[1])[0]).toBe(screen.getByTestId('portfolio-row-PETR4'));
+
+    fireEvent.click(botoes[0]);
+    expect(alvos(botoes[0])).toEqual(
+      ['PETR4', 'ITUB4', 'VALE3'].map((t) => screen.getAllByTestId(`portfolio-row-${t}`)[0]),
+    );
+  });
+
   it('recolhe e expande um grupo sem afetar os outros nem o subtotal', async () => {
     await renderCarteira();
 
