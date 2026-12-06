@@ -256,8 +256,9 @@ describe('PlanoPage: 409 TERMOS_PENDENTES no checkout (fortunai#71)', () => {
   /** Promise controlada pelo teste, para segurar o POST do aceite no meio. */
   const adiada = () => {
     let resolver
-    const promise = new Promise((resolve) => { resolver = resolve })
-    return { promise, resolver }
+    let rejeitar
+    const promise = new Promise((resolve, reject) => { resolver = resolve; rejeitar = reject })
+    return { promise, resolver, rejeitar }
   }
   const statusCom = (versaoTermos, versaoPrivacidade) => ({
     data: { consentido: false, versaoTermos, versaoPrivacidade, pendente: true, versaoTermosAceita: '1.0' },
@@ -324,6 +325,22 @@ describe('PlanoPage: 409 TERMOS_PENDENTES no checkout (fortunai#71)', () => {
       checkout.resolver({ assinaturaId: 1, checkoutUrl: URL_MP })
       await esvaziarFila()
 
+      expect(assign).toHaveBeenCalledTimes(0)
+    })
+
+    it('desmontar com o checkout pendente que depois devolve 409: não consulta a versão dos termos', async () => {
+      const checkout = adiada()
+      assinaturaService.iniciar.mockReturnValueOnce(checkout.promise)
+      const { unmount } = renderPage()
+      await userEvent.click(await botaoPronto(ANUAL))
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+      expect(api.get).toHaveBeenCalledTimes(0)
+
+      unmount()
+      checkout.rejeitar(termosPendentes())
+      await esvaziarFila()
+
+      expect(api.get).toHaveBeenCalledTimes(0)
       expect(assign).toHaveBeenCalledTimes(0)
     })
   })

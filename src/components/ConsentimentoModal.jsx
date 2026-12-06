@@ -25,6 +25,8 @@ const VERSAO_PRIVACIDADE = '1.0'
  * @param {function} [onVersaoInvalida] - chamado quando o backend recusa a versão enviada
  *                                (400 VERSAO_CONSENTIMENTO_INVALIDA). Devolve uma promise: o pai
  *                                relê a versão vigente e o botão fica em loading até ela resolver.
+ *                                O consumidor trata os próprios erros: promise rejeitada cai na
+ *                                mensagem genérica e o modal continua com a versão antiga.
  */
 const ConsentimentoConteudo = ({
   open,
@@ -53,8 +55,9 @@ const ConsentimentoConteudo = ({
         // A versão mostrada deixou de ser a vigente: o aceite marcado valia para o texto antigo.
         setAceito(false)
         if (!onVersaoInvalida) {
-          // Ninguém relê a versão aqui: prometer que ela foi atualizada seria falso.
-          setErro('Recarregue a página para carregar a versão vigente dos termos.')
+          // Ninguém relê a versão aqui: prometer que ela foi atualizada, ou que recarregar
+          // resolve, seria falso.
+          setErro('Os termos foram atualizados. Tente novamente em instantes ou fale com o suporte.')
           return
         }
         setErro('Atualizamos para a versão vigente; leia e aceite de novo.')

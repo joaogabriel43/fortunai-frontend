@@ -148,6 +148,7 @@ function BotoesAssinatura({ isPremium, ofertas }) {
         try {
           // A versão a aceitar vem do backend: gravar outra dá 400.
           const versoes = await lerVersoesVigentes()
+          if (!montadoRef.current) return
           if (versoes) {
             definirAceite({ ciclo, ...versoes })
             setIniciando(null)

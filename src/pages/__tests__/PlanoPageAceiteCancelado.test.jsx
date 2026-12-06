@@ -36,7 +36,9 @@ let locationOriginal
 let assign
 
 beforeEach(() => {
-  vi.clearAllMocks()
+  // reset, não clear: drena a fila dos `...Once` (o 409 abaixo) e as implementações; os padrões
+  // são todos refeitos aqui.
+  vi.resetAllMocks()
   stub.props = null
   usePlano.mockReturnValue({ plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: false })
   usePagamentosHabilitados.mockReturnValue(true)

@@ -24,7 +24,10 @@ describe('ConsentimentoModal', () => {
   const onAceitar = vi.fn()
 
   beforeEach(() => {
-    vi.clearAllMocks()
+    // reset, não clear: clearAllMocks deixa a fila dos `...Once` de pé e uma resposta não
+    // consumida vazaria para o teste seguinte. O padrão do POST é refeito aqui.
+    vi.resetAllMocks()
+    api.post.mockResolvedValue({ data: null })
   })
 
   // 1. Modal aparece quando aberto (consentimentoPendente = true)
@@ -182,7 +185,7 @@ describe('ConsentimentoModal', () => {
 
   describe('regressão: 400 VERSAO_CONSENTIMENTO_INVALIDA sem recuperação', () => {
     const MSG_VERSAO = 'Atualizamos para a versão vigente; leia e aceite de novo.'
-    const MSG_RECARREGAR = 'Recarregue a página para carregar a versão vigente dos termos.'
+    const MSG_SEM_RELEITURA = 'Os termos foram atualizados. Tente novamente em instantes ou fale com o suporte.'
     const MSG_GENERICA = 'Não foi possível registrar seu consentimento. Tente novamente.'
     const versaoInvalida = () => erroHttp(400, { status: 400, erro: 'VERSAO_CONSENTIMENTO_INVALIDA' })
 
@@ -211,14 +214,16 @@ describe('ConsentimentoModal', () => {
     })
 
     // Sem a prop ninguém relê a versão: dizer "atualizamos" seria falso (revisão 2 do PR #25, achado B).
-    it('sem a prop onVersaoInvalida pede para recarregar, sem dizer que atualizou, e desmarca o aceite', async () => {
+    // Recarregar também não resolve no modal global, que manda a versão fixa (revisão 3).
+    it('sem a prop onVersaoInvalida não diz que atualizou nem manda recarregar, e desmarca o aceite', async () => {
       api.post.mockRejectedValueOnce(versaoInvalida())
       render(<ConsentimentoModal open={true} onAceitar={onAceitar} />)
 
       marcarEAceitar()
 
-      expect(await screen.findByText(MSG_RECARREGAR)).toBeInTheDocument()
+      expect(await screen.findByText(MSG_SEM_RELEITURA)).toBeInTheDocument()
       expect(screen.queryByText(MSG_VERSAO)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Recarregue/)).not.toBeInTheDocument()
       expect(screen.getByRole('checkbox')).not.toBeChecked()
       expect(onAceitar).toHaveBeenCalledTimes(0)
     })
