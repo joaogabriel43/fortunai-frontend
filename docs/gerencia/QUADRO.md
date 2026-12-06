@@ -19,9 +19,9 @@ Atualizado em 2026-12-06. Mantido pelo gerente do frontend; só este arquivo é 
 | PR | Tema | Branch | CI | Prints | Situação |
 |----|------|--------|----|--------|----------|
 | #27 | Portfólio agrupado por tipo de ativo | `feat/portfolio-agrupado-por-tipo` | verde | `pr-assets/portfolio-agrupado` (390/1366/1920/2560, claro e escuro) | Achados 1, 2 e 4 corrigidos em `70afbc5` (CI 3/3 verde, MERGEABLE); o 3 no backlog, o 5 registrado no PR. João avisado. **Espera "pode mergear o #27".** |
-| #25 | Cobrança Premium com Mercado Pago atrás de flag (ADR-073 Fase C) | `claude/trusting-chaum-e8f2d0` @ `fdc6d6d` | CI do `fdc6d6d` verde | `pr-assets/fase-c-assinatura` (390/1366/1920; falta 2560) | Rodada 1 corrigida em `fdc6d6d`. Revisor opus (rodada 2, 06/12): mais uma rodada curta (ver Achados); rodada 3 com o implementador fable. F-106 vem depois, na mesma branch. Portão: dinheiro, flag e preço. Flag não muda. |
+| #25 | Cobrança Premium com Mercado Pago atrás de flag (ADR-073 Fase C) | `claude/trusting-chaum-e8f2d0` @ `2a846a3` | CI do `2a846a3` verde (após reexecutar teste instável fora do PR) | `pr-assets/fase-c-assinatura` (390/1366/1920; falta 2560) | Rodada 2 corrigida em `2a846a3`. Revisor opus (rodada 3, 06/12): aprovar com ressalvas; rodada 4 curta despachada ao implementador (ver Achados). F-106 vem depois, na mesma branch. Portão: dinheiro, flag e preço. Flag não muda. |
 | #30 | Esqueci minha senha | `feat/esqueci-senha` @ `4d0fcc7` | verde | `pr-assets/esqueci-senha` | Revisor opus: PEDIR MUDANÇAS (lê `erro`, o backend manda `codigo`). Na fila, depois do #26: correção do gerente (implementador opus) e revisor. Merge só depois do T-102 do backend na `main` e no ar. |
-| #26 | Termos e Política v2.0 para o plano pago | `claude/paid-plan-legal-docs-da85da` @ `6bb7926` | verde | não se aplica | Contrato do B6 aplicado; revisor opus: PEDIR MUDANÇAS. Correção parada no meio (worktree `agent-a9ff6e1a4440743e7`, sem commit); retoma depois do #25. Ordem: #25 → #26 rebaseado, depois de o servidor trocar a versão para 2.0. Placeholders vazios. **Sem merge até o João mandar.** |
+| #26 | Termos e Política v2.0 para o plano pago | `claude/paid-plan-legal-docs-da85da` @ `6bb7926` | verde | não se aplica | Contrato do B6 aplicado; revisor opus: PEDIR MUDANÇAS. Correção retomada em 06/12 (worktree `agent-a9ff6e1a4440743e7`): B6 + `'1.0'` fixo no `App.jsx`/`Registro.jsx` + `onVersaoInvalida` no App; rebase de novo quando a rodada 4 do #25 sair. Ordem: #25 → #26 rebaseado, depois de o servidor trocar a versão para 2.0. Placeholders vazios. **Sem merge até o João mandar.** |
 
 ## Trabalho sem PR
 
@@ -67,6 +67,7 @@ Local: `compartilhamentoOculto.test.jsx` estourou o tempo por carga da máquina 
 
 ## Achados do #25, #26 e #30 (revisores opus, 29/11)
 
+- #25 rodada 3 (06/12, `2a846a3`): aprovar com ressalvas; A–E fechadas, sem regressão no fluxo de dinheiro. MÉDIA: o modal global do `App.jsx` manda `'1.0'` fixo e, no 400, promete "Recarregue a página", que não resolve (conserto real no #26; no #25 só o texto muda). BAIXA: guarda de montado depois de `lerVersoesVigentes`; guarda do `catch` sem teste; JSDoc de `onVersaoInvalida`; `clearAllMocks` em `ConsentimentoModal.test.jsx` e `PlanoPageAceiteCancelado.test.jsx`. Rodada 4 cobre esses; o resto vai ao backlog.
 - #25 rodada 2 (06/12): MÉDIA: "voltar" do navegador durante o POST do aceite desmonta a página, mas o aceite atrasado ainda chama `iniciar` e redireciona ao Mercado Pago (zerar o ref no unmount). BAIXA: mensagem "Atualizamos..." no modal do App, que não troca a versão; rejeição não tratada se `onVersaoInvalida` lançar; erro sem `role="alert"` e botão sem nome no loading; `clearAllMocks` não esvazia filas `Once` no `beforeEach` de topo.
 - #25 (ALTA): Esc ou clique fora durante o POST do aceite fecha o modal, e o checkout segue para o Mercado Pago. MÉDIA: o 400 `VERSAO_CONSENTIMENTO_INVALIDA` não se recupera; versão padrão do modal é fail-open. BAIXA: estado do modal persiste ao reabrir; cada tentativa gasta 2 do limite de 5/h (melhoria futura).
 - #26 (bloqueadores): leitura do status fail-open; corrida no 400 com o checkbox ainda marcado. Também: `Registro.jsx` posta versão fixa; effect sem cancelamento; lacunas de teste. Follow-up: guarda de versão do bundle vs. servidor.
@@ -88,6 +89,8 @@ Local: `compartilhamentoOculto.test.jsx` estourou o tempo por carga da máquina 
 
 - #27, achado 3: rótulos de grupo duplicados entre `src/constants/gruposAtivo.js` e `CLASSES_ATIVO` de `taxonomiaB3.js`; unificar numa fonte só.
 - #25: cada tentativa de assinar gasta 2 do limite de 5/h quando há termos pendentes.
+- #25: "Atualizamos para a versão vigente" é anunciado (`role="alert"`) antes de a releitura terminar; `aria-busy` em `<button>` tem suporte fraco (o `aria-label` cobre).
+- Teste instável `src/pages/__tests__/ConfiguracoesPage.test.jsx:166` ("aba Notificacoes carrega preferencias da API"): `getByText` síncrono logo depois do `waitFor`; trocar por `findByText`. Derrubou o CI do #25 (run 47603127006) e pode derrubar outros PRs.
 
 ## Histórico
 
@@ -99,3 +102,4 @@ Local: `compartilhamentoOculto.test.jsx` estourou o tempo por carga da máquina 
 - 2026-11-29: os três implementadores travaram no hook de isolamento de worktree; #25 (fable) e #26 (opus) relançados em worktree isolado próprio; #30 na fila.
 - 2026-11-29 (noite): João reprioriza para a primeira venda; composição pausada; limite de uso de 5 h derrubou os implementadores do #25 e do #26 e o #25 foi retomado; correção do #27 despachada.
 - 2026-12-06: #27 corrigido (`70afbc5`, verde); #25 corrigido (`fdc6d6d`) e revisado: rodada 3 despachada; T-105 tem branch sem PR, F-106 segue bloqueado.
+- 2026-12-06: #25 rodada 2 corrigida (`2a846a3`, verde); revisor da rodada 3 aprova com ressalvas; rodada 4 despachada; correção do #26 retomada.
