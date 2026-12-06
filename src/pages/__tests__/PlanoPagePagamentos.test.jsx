@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
@@ -32,7 +32,13 @@ let locationOriginal
 let assign
 
 beforeEach(() => {
-  vi.clearAllMocks()
+  // reset, não clear: clearAllMocks deixa a fila dos `...Once` e as implementações de pé, e uma
+  // resposta não consumida vazaria para o teste seguinte. Por isso os padrões são refeitos aqui.
+  vi.resetAllMocks()
+  api.get.mockResolvedValue({
+    data: { consentido: false, versaoTermos: '2.0', versaoPrivacidade: '2.1', pendente: true, versaoTermosAceita: '1.0' },
+  })
+  api.post.mockResolvedValue({ data: null })
   usePlano.mockReturnValue({ plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: false })
   usePagamentosHabilitados.mockReturnValue(true)
   assinaturaService.ofertas.mockResolvedValue(OFERTAS)
@@ -163,21 +169,12 @@ describe('PlanoPage: 409 TERMOS_PENDENTES no checkout (fortunai#71)', () => {
   const ERRO_TERMOS = 'Não foi possível confirmar o aceite dos termos. Tente novamente.'
   const termosPendentes = () => erroHttp(409, { erro: 'TERMOS_PENDENTES' })
 
-  beforeEach(() => {
-    // clearAllMocks não esvazia a fila dos `...Once`: resposta não consumida vazaria para o teste seguinte.
-    api.get.mockReset()
-    api.post.mockReset()
-    assinaturaService.iniciar.mockReset()
-    api.get.mockResolvedValue({
-      data: { consentido: false, versaoTermos: '2.0', versaoPrivacidade: '2.1', pendente: true, versaoTermosAceita: '1.0' },
-    })
-    api.post.mockResolvedValue({ data: null })
-  })
-
+  /** Abre o modal de aceite e devolve o resultado do render (para desmontar a tela). */
   const abrirModal = async () => {
-    renderPage()
+    const tela = renderPage()
     await userEvent.click(await botaoPronto(ANUAL))
-    return screen.findByTestId('consentimento-titulo')
+    await screen.findByTestId('consentimento-titulo')
+    return tela
   }
   const aceitar = async () => {
     await userEvent.click(screen.getByRole('checkbox'))
@@ -291,6 +288,46 @@ describe('PlanoPage: 409 TERMOS_PENDENTES no checkout (fortunai#71)', () => {
     })
   })
 
+  describe('regressão: aceite que chega depois de a tela desmontar seguia para o Mercado Pago', () => {
+    /** Deixa as promises encadeadas (aceite → checkout → redirecionamento) correrem até o fim. */
+    const esvaziarFila = async () => {
+      for (let i = 0; i < 3; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+    }
+
+    it('desmontar com o POST do aceite pendente: o checkout não é refeito nem redireciona', async () => {
+      assinaturaService.iniciar
+        .mockRejectedValueOnce(termosPendentes())
+        .mockResolvedValue({ assinaturaId: 1, checkoutUrl: URL_MP })
+      const post = adiada()
+      api.post.mockReturnValueOnce(post.promise)
+      const { unmount } = await abrirModal()
+      await aceitar()
+      expect(api.post).toHaveBeenCalledTimes(1)
+
+      unmount()
+      post.resolver({ data: null })
+      await esvaziarFila()
+
+      // Só a tentativa que devolveu o 409; nenhuma depois do "voltar".
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+      expect(assign).toHaveBeenCalledTimes(0)
+    })
+
+    it('desmontar com o pedido de checkout pendente: não redireciona', async () => {
+      const checkout = adiada()
+      assinaturaService.iniciar.mockReturnValueOnce(checkout.promise)
+      const { unmount } = renderPage()
+      await userEvent.click(await botaoPronto(ANUAL))
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+
+      unmount()
+      checkout.resolver({ assinaturaId: 1, checkoutUrl: URL_MP })
+      await esvaziarFila()
+
+      expect(assign).toHaveBeenCalledTimes(0)
+    })
+  })
+
   describe('regressão: 400 VERSAO_CONSENTIMENTO_INVALIDA sem recuperação', () => {
     it('relê a versão vigente, troca a do modal e o novo aceite grava a versão nova', async () => {
       assinaturaService.iniciar
@@ -329,7 +366,8 @@ describe('PlanoPage: 409 TERMOS_PENDENTES no checkout (fortunai#71)', () => {
       await abrirModal()
       await aceitar()
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(ERRO_TERMOS)
+      // waitFor, não findByRole: durante a releitura o erro do próprio modal também é um alerta.
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(ERRO_TERMOS))
       expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
       expect(api.get).toHaveBeenCalledTimes(2)
       expect(api.post).toHaveBeenCalledTimes(1)

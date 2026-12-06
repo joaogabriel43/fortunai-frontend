@@ -119,6 +119,16 @@ function BotoesAssinatura({ isPremium, ofertas }) {
     aceiteRef.current = valor
     setAceite(valor)
   }
+  // Tela desmontada ("voltar" do navegador no meio do aceite ou do pedido de checkout): o que
+  // chegar depois não abre o Mercado Pago nem cria assinatura pendente.
+  const montadoRef = useRef(true)
+  useEffect(() => {
+    montadoRef.current = true
+    return () => {
+      aceiteRef.current = null
+      montadoRef.current = false
+    }
+  }, [])
 
   // `jaAceitou`: segunda tentativa, logo depois do aceite. Outro 409 TERMOS_PENDENTES
   // nela vira mensagem de erro em vez de reabrir o modal (sem laço).
@@ -127,10 +137,12 @@ function BotoesAssinatura({ isPremium, ofertas }) {
     setIniciando(ciclo)
     try {
       const { checkoutUrl } = await assinaturaService.iniciar(ciclo)
+      if (!montadoRef.current) return
       if (!isCheckoutUrlConfiavel(checkoutUrl)) throw new Error('checkoutUrl fora do Mercado Pago')
       // Fica em "iniciando" de propósito: a página está saindo para o checkout.
       window.location.assign(checkoutUrl)
     } catch (error) {
+      if (!montadoRef.current) return
       const motivo = motivoErroAssinatura(error)
       if (motivo === 'termos-pendentes' && !jaAceitou) {
         try {

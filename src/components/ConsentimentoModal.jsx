@@ -52,8 +52,17 @@ const ConsentimentoConteudo = ({
       if (error?.response?.status === 400 && error.response.data?.erro === 'VERSAO_CONSENTIMENTO_INVALIDA') {
         // A versão mostrada deixou de ser a vigente: o aceite marcado valia para o texto antigo.
         setAceito(false)
+        if (!onVersaoInvalida) {
+          // Ninguém relê a versão aqui: prometer que ela foi atualizada seria falso.
+          setErro('Recarregue a página para carregar a versão vigente dos termos.')
+          return
+        }
         setErro('Atualizamos para a versão vigente; leia e aceite de novo.')
-        await onVersaoInvalida?.()
+        try {
+          await onVersaoInvalida()
+        } catch {
+          setErro('Não foi possível registrar seu consentimento. Tente novamente.')
+        }
       } else {
         setErro('Não foi possível registrar seu consentimento. Tente novamente.')
       }
@@ -121,7 +130,7 @@ const ConsentimentoConteudo = ({
         />
 
         {erro && (
-          <Typography variant="body2" color="statusText.negative" sx={{ mb: 1.5 }}>
+          <Typography role="alert" variant="body2" color="statusText.negative" sx={{ mb: 1.5 }}>
             {erro}
           </Typography>
         )}
@@ -131,6 +140,9 @@ const ConsentimentoConteudo = ({
           fullWidth
           disabled={!aceito || loading}
           onClick={handleAceitar}
+          // Em loading o botão só mostra o spinner: o nome acessível não pode sumir junto.
+          aria-busy={loading}
+          aria-label={loading ? 'Aceitando…' : undefined}
           sx={{ fontWeight: 700, py: 1.25 }}
         >
           {loading ? <CircularProgress size={20} color="inherit" /> : 'Aceitar e continuar'}

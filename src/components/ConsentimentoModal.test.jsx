@@ -182,6 +182,7 @@ describe('ConsentimentoModal', () => {
 
   describe('regressão: 400 VERSAO_CONSENTIMENTO_INVALIDA sem recuperação', () => {
     const MSG_VERSAO = 'Atualizamos para a versão vigente; leia e aceite de novo.'
+    const MSG_RECARREGAR = 'Recarregue a página para carregar a versão vigente dos termos.'
     const MSG_GENERICA = 'Não foi possível registrar seu consentimento. Tente novamente.'
     const versaoInvalida = () => erroHttp(400, { status: 400, erro: 'VERSAO_CONSENTIMENTO_INVALIDA' })
 
@@ -209,15 +210,45 @@ describe('ConsentimentoModal', () => {
       expect(screen.getByText(MSG_VERSAO)).toBeInTheDocument()
     })
 
-    it('sem a prop onVersaoInvalida mostra a mensagem e desmarca o aceite', async () => {
+    // Sem a prop ninguém relê a versão: dizer "atualizamos" seria falso (revisão 2 do PR #25, achado B).
+    it('sem a prop onVersaoInvalida pede para recarregar, sem dizer que atualizou, e desmarca o aceite', async () => {
       api.post.mockRejectedValueOnce(versaoInvalida())
       render(<ConsentimentoModal open={true} onAceitar={onAceitar} />)
 
       marcarEAceitar()
 
-      expect(await screen.findByText(MSG_VERSAO)).toBeInTheDocument()
+      expect(await screen.findByText(MSG_RECARREGAR)).toBeInTheDocument()
+      expect(screen.queryByText(MSG_VERSAO)).not.toBeInTheDocument()
       expect(screen.getByRole('checkbox')).not.toBeChecked()
       expect(onAceitar).toHaveBeenCalledTimes(0)
+    })
+
+    it('onVersaoInvalida que rejeita: mensagem genérica, loading desligado e nenhuma rejeição solta', async () => {
+      api.post.mockRejectedValueOnce(versaoInvalida())
+      const onVersaoInvalida = vi.fn(() => Promise.reject(new Error('releitura falhou')))
+      const soltas = []
+      const aoRejeitar = (motivo) => soltas.push(motivo)
+      // Os testes rodam no Node (jsdom): é o processo que avisa da promise rejeitada sem tratamento.
+      const processo = globalThis.process
+      processo.on('unhandledRejection', aoRejeitar)
+      try {
+        render(
+          <ConsentimentoModal open={true} onAceitar={onAceitar} onFechar={vi.fn()} onVersaoInvalida={onVersaoInvalida} />,
+        )
+
+        marcarEAceitar()
+
+        expect(await screen.findByText(MSG_GENERICA)).toBeInTheDocument()
+        expect(screen.queryByText(MSG_VERSAO)).not.toBeInTheDocument()
+        expect(onVersaoInvalida).toHaveBeenCalledTimes(1)
+        expect(onAceitar).toHaveBeenCalledTimes(0)
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Agora não' })).toBeEnabled())
+        // O Node só avisa da rejeição sem tratamento depois de esvaziar as microtarefas.
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        expect(soltas).toHaveLength(0)
+      } finally {
+        processo.off('unhandledRejection', aoRejeitar)
+      }
     })
 
     it.each([
@@ -235,6 +266,41 @@ describe('ConsentimentoModal', () => {
       expect(onVersaoInvalida).toHaveBeenCalledTimes(0)
       expect(screen.getByRole('checkbox')).toBeChecked()
       expect(screen.queryByText(MSG_VERSAO)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('regressão: erro e loading do aceite sem nome para leitor de tela', () => {
+    it('a mensagem de erro é anunciada (role="alert")', async () => {
+      api.post.mockRejectedValueOnce(new Error('Network Error'))
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} />)
+
+      marcarEAceitar()
+
+      expect(await screen.findByRole('alert'))
+        .toHaveTextContent('Não foi possível registrar seu consentimento. Tente novamente.')
+    })
+
+    it('sem erro não há alerta', () => {
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} />)
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('em loading o botão mantém nome acessível e aria-busy', async () => {
+      const post = adiada()
+      api.post.mockReturnValueOnce(post.promise)
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} />)
+      expect(screen.getByRole('button', { name: 'Aceitar e continuar' })).not.toHaveAttribute('aria-busy', 'true')
+
+      marcarEAceitar()
+
+      const botao = screen.getByRole('button', { name: 'Aceitando…' })
+      expect(botao).toHaveAttribute('aria-busy', 'true')
+      expect(botao).toBeDisabled()
+
+      post.resolver({ data: null })
+      await waitFor(() => expect(onAceitar).toHaveBeenCalledTimes(1))
+      expect(screen.getByRole('button', { name: 'Aceitar e continuar' })).not.toHaveAttribute('aria-busy', 'true')
     })
   })
 
