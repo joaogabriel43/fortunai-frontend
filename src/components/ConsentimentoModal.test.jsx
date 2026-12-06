@@ -139,4 +139,122 @@ describe('ConsentimentoModal', () => {
       expect(onAceitar).not.toHaveBeenCalled()
     })
   })
+
+  const erroHttp = (status, data) => Object.assign(new Error('http'), { response: { status, data } })
+  /** Promise controlada pelo teste, para segurar o POST ou a releitura no meio. */
+  const adiada = () => {
+    let resolver
+    const promise = new Promise((resolve) => { resolver = resolve })
+    return { promise, resolver }
+  }
+  const marcarEAceitar = () => {
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Aceitar e continuar' }))
+  }
+
+  describe('regressão: fechar o modal durante o POST do aceite', () => {
+    it('Esc com o POST pendente não chama onFechar', async () => {
+      const post = adiada()
+      api.post.mockReturnValueOnce(post.promise)
+      const onFechar = vi.fn()
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} onFechar={onFechar} />)
+
+      marcarEAceitar()
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+
+      expect(onFechar).toHaveBeenCalledTimes(0)
+      expect(screen.getByRole('button', { name: 'Agora não' })).toBeDisabled()
+
+      post.resolver({ data: null })
+      await waitFor(() => expect(onAceitar).toHaveBeenCalledTimes(1))
+      expect(onFechar).toHaveBeenCalledTimes(0)
+    })
+
+    it('Esc sem POST em andamento continua fechando', () => {
+      const onFechar = vi.fn()
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} onFechar={onFechar} />)
+
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+
+      expect(onFechar).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('regressão: 400 VERSAO_CONSENTIMENTO_INVALIDA sem recuperação', () => {
+    const MSG_VERSAO = 'Atualizamos para a versão vigente; leia e aceite de novo.'
+    const MSG_GENERICA = 'Não foi possível registrar seu consentimento. Tente novamente.'
+    const versaoInvalida = () => erroHttp(400, { status: 400, erro: 'VERSAO_CONSENTIMENTO_INVALIDA' })
+
+    it('chama onVersaoInvalida, desmarca o aceite e segura o loading até a releitura terminar', async () => {
+      api.post.mockRejectedValueOnce(versaoInvalida())
+      const releitura = adiada()
+      const onVersaoInvalida = vi.fn(() => releitura.promise)
+      render(
+        <ConsentimentoModal open={true} onAceitar={onAceitar} onFechar={vi.fn()} onVersaoInvalida={onVersaoInvalida} />,
+      )
+
+      marcarEAceitar()
+
+      expect(await screen.findByText(MSG_VERSAO)).toBeInTheDocument()
+      expect(onVersaoInvalida).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('checkbox')).not.toBeChecked()
+      expect(onAceitar).toHaveBeenCalledTimes(0)
+      // Releitura pendente: o modal continua em loading (não dá para fechar nem reenviar).
+      expect(screen.getByRole('button', { name: 'Agora não' })).toBeDisabled()
+      expect(screen.getByRole('progressbar')).toBeInTheDocument()
+
+      releitura.resolver()
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Agora não' })).toBeEnabled())
+      expect(screen.getByRole('button', { name: 'Aceitar e continuar' })).toBeDisabled()
+      expect(screen.getByText(MSG_VERSAO)).toBeInTheDocument()
+    })
+
+    it('sem a prop onVersaoInvalida mostra a mensagem e desmarca o aceite', async () => {
+      api.post.mockRejectedValueOnce(versaoInvalida())
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} />)
+
+      marcarEAceitar()
+
+      expect(await screen.findByText(MSG_VERSAO)).toBeInTheDocument()
+      expect(screen.getByRole('checkbox')).not.toBeChecked()
+      expect(onAceitar).toHaveBeenCalledTimes(0)
+    })
+
+    it.each([
+      ['400 de validação (chave error)', erroHttp(400, { status: 400, error: 'Validation Failed', fields: { versaoTermos: 'x' } })],
+      ['500 com o mesmo código', erroHttp(500, { erro: 'VERSAO_CONSENTIMENTO_INVALIDA' })],
+      ['falha de rede', new Error('Network Error')],
+    ])('%s: mensagem genérica, sem releitura e aceite ainda marcado', async (_nome, erro) => {
+      api.post.mockRejectedValueOnce(erro)
+      const onVersaoInvalida = vi.fn()
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} onVersaoInvalida={onVersaoInvalida} />)
+
+      marcarEAceitar()
+
+      expect(await screen.findByText(MSG_GENERICA)).toBeInTheDocument()
+      expect(onVersaoInvalida).toHaveBeenCalledTimes(0)
+      expect(screen.getByRole('checkbox')).toBeChecked()
+      expect(screen.queryByText(MSG_VERSAO)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('regressão: estado do modal persiste ao reabrir', () => {
+    it('fechar e reabrir zera o aceite marcado e a mensagem de erro', async () => {
+      api.post.mockRejectedValueOnce(new Error('Network Error'))
+      const arvore = (open) => (
+        <ThemeProvider theme={theme}><ConsentimentoModal open={open} onAceitar={onAceitar} /></ThemeProvider>
+      )
+      const { rerender } = renderRTL(arvore(true))
+      marcarEAceitar()
+      expect(await screen.findByText('Não foi possível registrar seu consentimento. Tente novamente.')).toBeInTheDocument()
+      expect(screen.getByRole('checkbox')).toBeChecked()
+
+      rerender(arvore(false))
+      rerender(arvore(true))
+
+      expect(screen.getByRole('checkbox')).not.toBeChecked()
+      expect(screen.queryByText('Não foi possível registrar seu consentimento. Tente novamente.')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Aceitar e continuar' })).toBeDisabled()
+    })
+  })
 })

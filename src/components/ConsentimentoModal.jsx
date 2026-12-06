@@ -21,21 +21,22 @@ const VERSAO_PRIVACIDADE = '1.0'
  * @param {string}   [versaoPrivacidade] - idem, para a Política de Privacidade
  * @param {function} [onFechar] - torna o modal dispensável: mostra "Agora não" e aceita
  *                                Esc/clique fora. Para aceite pedido por um fluxo (checkout).
+ *                                Durante o POST do aceite o modal não fecha.
+ * @param {function} [onVersaoInvalida] - chamado quando o backend recusa a versão enviada
+ *                                (400 VERSAO_CONSENTIMENTO_INVALIDA). Devolve uma promise: o pai
+ *                                relê a versão vigente e o botão fica em loading até ela resolver.
  */
-const ConsentimentoModal = ({
+const ConsentimentoConteudo = ({
   open,
   onAceitar,
   versaoTermos = VERSAO_TERMOS,
   versaoPrivacidade = VERSAO_PRIVACIDADE,
   onFechar,
+  onVersaoInvalida,
 }) => {
   const [aceito, setAceito] = useState(false)
   const [loading, setLoading] = useState(false)
   const [erro, setErro] = useState(null)
-
-  // Renderização condicional antes do Dialog — garante que conteúdo esteja
-  // diretamente no React tree do teste (sem depender de Portal+jsdom)
-  if (!open) return null
 
   const handleAceitar = async () => {
     if (!aceito) return
@@ -47,8 +48,15 @@ const ConsentimentoModal = ({
         versaoPrivacidade,
       })
       onAceitar?.()
-    } catch {
-      setErro('Não foi possível registrar seu consentimento. Tente novamente.')
+    } catch (error) {
+      if (error?.response?.status === 400 && error.response.data?.erro === 'VERSAO_CONSENTIMENTO_INVALIDA') {
+        // A versão mostrada deixou de ser a vigente: o aceite marcado valia para o texto antigo.
+        setAceito(false)
+        setErro('Atualizamos para a versão vigente; leia e aceite de novo.')
+        await onVersaoInvalida?.()
+      } else {
+        setErro('Não foi possível registrar seu consentimento. Tente novamente.')
+      }
     } finally {
       setLoading(false)
     }
@@ -59,8 +67,9 @@ const ConsentimentoModal = ({
       open={open}
       maxWidth="sm"
       fullWidth
-      // Sem onFechar não há onClose — modal obrigatório, não pode ser fechado sem aceitar
-      onClose={onFechar}
+      // Sem onFechar não há onClose — modal obrigatório, não pode ser fechado sem aceitar.
+      // Com o POST do aceite em andamento também não: fechar ali deixaria o fluxo seguir sozinho.
+      onClose={loading ? undefined : onFechar}
       PaperProps={{
         sx: (t) => ({
           borderRadius: 3,
@@ -135,5 +144,9 @@ const ConsentimentoModal = ({
     </Dialog>
   )
 }
+
+// Fechado, o conteúdo desmonta: aceite marcado, erro e loading não sobrevivem à reabertura.
+// (Também mantém o conteúdo fora do Portal quando fechado, como os testes esperam.)
+const ConsentimentoModal = (props) => (props.open ? <ConsentimentoConteudo {...props} /> : null)
 
 export default ConsentimentoModal

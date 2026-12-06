@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   Box, Typography, Card, CardContent, Chip, Button, Divider,
   List, ListItem, ListItemIcon, ListItemText, Accordion,
@@ -90,6 +90,19 @@ const precoDe = (ofertas, ciclo) => {
 /** "Assinar mensal R$ 19,90 (cartão)" ou, sem preço, "Assinar mensal (cartão)". */
 const rotuloAssinar = (nome, preco, meio) => `Assinar ${nome}${preco ? ` ${preco}` : ''} (${meio})`
 
+const versaoValida = (v) => typeof v === 'string' && v.trim() !== ''
+
+/**
+ * Versões vigentes dos documentos, lidas do backend, ou `null` se a resposta não as trouxer
+ * como texto não vazio. Sem versão confiável não há aceite a oferecer (fail-closed).
+ */
+const lerVersoesVigentes = async () => {
+  const { data } = (await api.get('/conta/consentimento/status')) ?? {}
+  return versaoValida(data?.versaoTermos) && versaoValida(data?.versaoPrivacidade)
+    ? { versaoTermos: data.versaoTermos, versaoPrivacidade: data.versaoPrivacidade }
+    : null
+}
+
 /**
  * Botões de checkout: pedem o link ao backend e saem para o Mercado Pago.
  * `ofertas`: undefined carregando, null quando a consulta falhou, ou a resposta do backend.
@@ -99,6 +112,13 @@ function BotoesAssinatura({ isPremium, ofertas }) {
   const [erro, setErro] = useState('')
   // Aceite dos termos pedido pelo checkout: { ciclo, versaoTermos, versaoPrivacidade } ou null.
   const [aceite, setAceite] = useState(null)
+  // Espelho síncrono do aceite pendente: callback do modal que chega depois de ele ser
+  // fechado encontra `null` aqui e não segue para o checkout.
+  const aceiteRef = useRef(null)
+  const definirAceite = (valor) => {
+    aceiteRef.current = valor
+    setAceite(valor)
+  }
 
   // `jaAceitou`: segunda tentativa, logo depois do aceite. Outro 409 TERMOS_PENDENTES
   // nela vira mensagem de erro em vez de reabrir o modal (sem laço).
@@ -115,9 +135,9 @@ function BotoesAssinatura({ isPremium, ofertas }) {
       if (motivo === 'termos-pendentes' && !jaAceitou) {
         try {
           // A versão a aceitar vem do backend: gravar outra dá 400.
-          const { data } = await api.get('/conta/consentimento/status')
-          if (data?.versaoTermos && data?.versaoPrivacidade) {
-            setAceite({ ciclo, versaoTermos: data.versaoTermos, versaoPrivacidade: data.versaoPrivacidade })
+          const versoes = await lerVersoesVigentes()
+          if (versoes) {
+            definirAceite({ ciclo, ...versoes })
             setIniciando(null)
             return
           }
@@ -131,9 +151,26 @@ function BotoesAssinatura({ isPremium, ofertas }) {
   }
 
   const aoAceitarTermos = () => {
-    const { ciclo } = aceite
-    setAceite(null)
-    assinar(ciclo, true)
+    const pendente = aceiteRef.current
+    // Modal já fechado (Esc, "Agora não"): o aceite que chega atrasado não abre o checkout.
+    if (!pendente) return
+    definirAceite(null)
+    assinar(pendente.ciclo, true)
+  }
+
+  // O backend recusou a versão aceita (400): relê a vigente e mantém o modal aberto com ela.
+  // Sem conseguir reler, fecha o modal com erro em vez de oferecer uma versão em que não confia.
+  const aoVersaoInvalida = async () => {
+    const pendente = aceiteRef.current
+    if (!pendente) return
+    const versoes = await lerVersoesVigentes().catch(() => null)
+    if (!aceiteRef.current) return
+    if (versoes) {
+      definirAceite({ ciclo: pendente.ciclo, ...versoes })
+    } else {
+      definirAceite(null)
+      setErro(MENSAGEM_ERRO_ASSINATURA['termos-pendentes'])
+    }
   }
 
   if (isPremium) {
@@ -186,7 +223,8 @@ function BotoesAssinatura({ isPremium, ofertas }) {
         versaoTermos={aceite?.versaoTermos}
         versaoPrivacidade={aceite?.versaoPrivacidade}
         onAceitar={aoAceitarTermos}
-        onFechar={() => setAceite(null)}
+        onFechar={() => definirAceite(null)}
+        onVersaoInvalida={aoVersaoInvalida}
       />
     </Box>
   )

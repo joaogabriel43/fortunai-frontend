@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
@@ -164,6 +164,10 @@ describe('PlanoPage: 409 TERMOS_PENDENTES no checkout (fortunai#71)', () => {
   const termosPendentes = () => erroHttp(409, { erro: 'TERMOS_PENDENTES' })
 
   beforeEach(() => {
+    // clearAllMocks não esvazia a fila dos `...Once`: resposta não consumida vazaria para o teste seguinte.
+    api.get.mockReset()
+    api.post.mockReset()
+    assinaturaService.iniciar.mockReset()
     api.get.mockResolvedValue({
       data: { consentido: false, versaoTermos: '2.0', versaoPrivacidade: '2.1', pendente: true, versaoTermosAceita: '1.0' },
     })
@@ -250,6 +254,132 @@ describe('PlanoPage: 409 TERMOS_PENDENTES no checkout (fortunai#71)', () => {
     expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
     expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
+  })
+
+  /** Promise controlada pelo teste, para segurar o POST do aceite no meio. */
+  const adiada = () => {
+    let resolver
+    const promise = new Promise((resolve) => { resolver = resolve })
+    return { promise, resolver }
+  }
+  const statusCom = (versaoTermos, versaoPrivacidade) => ({
+    data: { consentido: false, versaoTermos, versaoPrivacidade, pendente: true, versaoTermosAceita: '1.0' },
+  })
+  const versaoInvalida = () => erroHttp(400, { status: 400, erro: 'VERSAO_CONSENTIMENTO_INVALIDA' })
+
+  describe('regressão: fechar o modal durante o POST do aceite seguia para o Mercado Pago', () => {
+    it('Esc com o POST pendente não fecha; o aceite completa e o checkout é refeito uma vez', async () => {
+      assinaturaService.iniciar
+        .mockRejectedValueOnce(termosPendentes())
+        .mockResolvedValueOnce({ assinaturaId: 1, checkoutUrl: URL_MP })
+      const post = adiada()
+      api.post.mockReturnValueOnce(post.promise)
+      await abrirModal()
+      await aceitar()
+
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+
+      expect(screen.getByTestId('consentimento-titulo')).toBeInTheDocument()
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+      expect(assign).toHaveBeenCalledTimes(0)
+
+      post.resolver({ data: null })
+      await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
+      expect(assign).toHaveBeenCalledWith(URL_MP)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+      expect(api.post).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('regressão: 400 VERSAO_CONSENTIMENTO_INVALIDA sem recuperação', () => {
+    it('relê a versão vigente, troca a do modal e o novo aceite grava a versão nova', async () => {
+      assinaturaService.iniciar
+        .mockRejectedValueOnce(termosPendentes())
+        .mockResolvedValueOnce({ assinaturaId: 1, checkoutUrl: URL_MP })
+      api.get.mockResolvedValueOnce(statusCom('2.0', '2.1')).mockResolvedValueOnce(statusCom('3.0', '3.1'))
+      api.post.mockRejectedValueOnce(versaoInvalida()).mockResolvedValueOnce({ data: null })
+      await abrirModal()
+      await aceitar()
+
+      expect(await screen.findByText(/Termos de Uso — versão 3[.]0/)).toBeInTheDocument()
+      expect(screen.getByText(/Política de Privacidade — versão 3[.]1/)).toBeInTheDocument()
+      expect(screen.getByText('Atualizamos para a versão vigente; leia e aceite de novo.')).toBeInTheDocument()
+      expect(screen.getByRole('checkbox')).not.toBeChecked()
+      expect(api.get).toHaveBeenCalledTimes(2)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+      expect(assign).toHaveBeenCalledTimes(0)
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Agora não' })).toBeEnabled())
+      await aceitar()
+      await waitFor(() => expect(assign).toHaveBeenCalledWith(URL_MP))
+      expect(api.post).toHaveBeenCalledTimes(2)
+      expect(api.post).toHaveBeenNthCalledWith(1, '/conta/consentimento', { versaoTermos: '2.0', versaoPrivacidade: '2.1' })
+      expect(api.post).toHaveBeenNthCalledWith(2, '/conta/consentimento', { versaoTermos: '3.0', versaoPrivacidade: '3.1' })
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+      expect(assinaturaService.iniciar).toHaveBeenNthCalledWith(2, 'ANUAL')
+    })
+
+    it.each([
+      ['falha', () => Promise.reject(erroHttp(500))],
+      ['vem sem versão', () => Promise.resolve({ data: { consentido: false } })],
+    ])('releitura %s: fecha o modal com o erro de termos pendentes, sem checkout', async (_nome, releitura) => {
+      assinaturaService.iniciar.mockRejectedValue(termosPendentes())
+      api.get.mockResolvedValueOnce(statusCom('2.0', '2.1')).mockImplementationOnce(releitura)
+      api.post.mockRejectedValueOnce(versaoInvalida())
+      await abrirModal()
+      await aceitar()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(ERRO_TERMOS)
+      expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
+      expect(api.get).toHaveBeenCalledTimes(2)
+      expect(api.post).toHaveBeenCalledTimes(1)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+      expect(assign).toHaveBeenCalledTimes(0)
+      expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
+    })
+  })
+
+  describe('regressão: versão vigente malformada abria o modal (fail-open)', () => {
+    it.each([
+      ['resposta sem corpo', {}],
+      ['corpo undefined', { data: undefined }],
+      ['corpo null', { data: null }],
+      ['corpo vazio', { data: {} }],
+      ['corpo string vazia', { data: '' }],
+      ['versões null', { data: { versaoTermos: null, versaoPrivacidade: null } }],
+      ['versões string vazia', { data: { versaoTermos: '', versaoPrivacidade: '' } }],
+      ['versões só com espaços', { data: { versaoTermos: '  ', versaoPrivacidade: ' ' } }],
+      ['versões numéricas', { data: { versaoTermos: 2, versaoPrivacidade: 2.1 } }],
+      ['versões objeto', { data: { versaoTermos: { v: '2.0' }, versaoPrivacidade: { v: '2.1' } } }],
+      ['só a de termos válida', { data: { versaoTermos: '2.0', versaoPrivacidade: 21 } }],
+      ['só a de privacidade válida', { data: { versaoTermos: ['2.0'], versaoPrivacidade: '2.1' } }],
+    ])('status 200 com %s: erro, sem modal e sem aceite', async (_nome, resposta) => {
+      assinaturaService.iniciar.mockRejectedValue(termosPendentes())
+      api.get.mockResolvedValue(resposta)
+      renderPage()
+      await userEvent.click(await botaoPronto(ANUAL))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(ERRO_TERMOS)
+      expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
+      expect(api.post).toHaveBeenCalledTimes(0)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+      expect(assign).toHaveBeenCalledTimes(0)
+      expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
+    })
+  })
+
+  it('500 no checkout: erro genérico, sem modal e sem consultar o consentimento', async () => {
+    assinaturaService.iniciar.mockRejectedValue(erroHttp(500, { status: 500, erro: 'ERRO_INTERNO' }))
+    renderPage()
+    await userEvent.click(await botaoPronto(ANUAL))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível abrir o pagamento agora. Tente novamente.')
+    expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledTimes(0)
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+    expect(assign).toHaveBeenCalledTimes(0)
+    expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
+    expect(screen.getByRole('button', { name: MENSAL })).toBeEnabled()
   })
 })
 
