@@ -92,18 +92,19 @@ const RedefinirSenha = () => {
       setToken('');
       setSucesso(true);
     } catch (err) {
-      // Convenção do backend: o código de erro vem em `erro` (ver useExtratoImportacao).
+      // ADR-076: nesta rota o corpo de erro é exatamente { codigo } (desvio
+      // consciente da convenção { erro, mensagem } do resto da API).
       const status = err?.response?.status;
-      const codigo = err?.response?.data?.erro;
+      const codigo = err?.response?.data?.codigo;
       if (status === 400 && codigo === 'TOKEN_INVALIDO') {
         setToken('');
-      } else if (status === 400 || status === 422) {
-        // SENHA_INVALIDA, corpo de Bean Validation sem código ou o 422 que a
-        // SenhaInvalidaException do backend devolve hoje: mostra a política.
+      } else if ((status === 400 && codigo === 'SENHA_INVALIDA') || status === 422) {
+        // Senha fraca não queima o token: o formulário segue usável.
+        // O 422 é o legado da SenhaInvalidaException, anterior ao ADR-076.
         setSenhaRecusada(true);
         senhaRef.current?.focus();
       } else {
-        // Rede, 5xx, 429: o token segue em memória para uma nova tentativa.
+        // 400 sem codigo, 429, 5xx, rede: o token segue em memória para nova tentativa.
         setFalhou(true);
       }
       logErroSeguro('Erro ao redefinir senha', err);
