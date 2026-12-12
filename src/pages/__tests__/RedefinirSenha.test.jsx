@@ -129,7 +129,7 @@ describe('RedefinirSenha', () => {
   });
 
   describe('respostas do backend', () => {
-    it('204 → mensagem de sucesso e redireciona para /login após 2 s', async () => {
+    it('204 → mensagem de sucesso e redireciona para /login após 5 s, não antes', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       api.post.mockResolvedValue({ status: 204 });
       renderPagina(`/redefinir-senha#token=${TOKEN}`);
@@ -142,22 +142,17 @@ describe('RedefinirSenha', () => {
       );
       expect(screen.queryByTestId('rota-atual')).toBeNull();
 
+      // Tempo de leitura para quem usa leitor de tela: aos 2 s ainda está aqui.
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2000);
       });
+      expect(screen.queryByTestId('rota-atual')).toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
 
       expect((await screen.findByTestId('rota-atual')).textContent).toBe('/login');
-    });
-
-    it('422 sem código (SenhaInvalidaException atual do backend) → mensagem da política', async () => {
-      api.post.mockRejectedValue(erroHttp(422, { error: 'Unprocessable Entity', message: 'Senha fora da política' }));
-      renderPagina(`/redefinir-senha#token=${TOKEN}`);
-
-      preencher('novaSenha1');
-      enviar();
-
-      expect(await screen.findByRole('alert')).toHaveTextContent(MENSAGEM_POLITICA);
-      expect(screen.queryByText(/link inválido ou expirado/i)).toBeNull();
     });
 
     it('500 → erro genérico, formulário segue disponível', async () => {
@@ -236,7 +231,8 @@ describe('RedefinirSenha', () => {
     it.each([
       ['400 sem codigo (JSON malformado)', () => erroHttp(400, { erro: 'Requisição inválida' })],
       ['400 com o código no campo antigo erro', () => erroHttp(400, { erro: 'TOKEN_INVALIDO' })],
-      ['429 do rate limiter', () => erroHttp(429, { erro: 'RATE_LIMIT', mensagem: 'Muitas tentativas' })],
+      // O backend não devolve 422 nesta rota; se vier, é falha genérica, não política.
+      ['422 (fora do contrato do ADR-076)', () => erroHttp(422, { error: 'Unprocessable Entity' })],
       ['erro de rede', () => new Error('Network Error')],
     ])('%s → mensagem genérica, formulário segue usável', async (_caso, criarErro) => {
       api.post.mockRejectedValue(criarErro());
@@ -249,6 +245,65 @@ describe('RedefinirSenha', () => {
       expect(screen.queryByText(MENSAGEM_POLITICA)).toBeNull();
       expect(screen.queryByText(/link inválido ou expirado/i)).toBeNull();
       expect(screen.getByLabelText(/^nova senha/i)).toBeInTheDocument();
+    });
+  });
+
+  describe('regressão: 429 com mensagem própria', () => {
+    const erro429 = (headers) => {
+      const erro = erroHttp(429, { erro: 'RATE_LIMIT', mensagem: 'Muitas tentativas' });
+      erro.response.headers = headers;
+      return erro;
+    };
+
+    it.each([
+      ['Retry-After 120', { 'retry-after': '120' }, 'Muitas tentativas. Tente novamente em 2 minutos.'],
+      ['Retry-After 61', { 'retry-after': '61' }, 'Muitas tentativas. Tente novamente em 2 minutos.'],
+      ['Retry-After 60', { 'retry-after': '60' }, 'Muitas tentativas. Tente novamente em 1 minuto.'],
+      ['Retry-After 30', { 'retry-after': '30' }, 'Muitas tentativas. Tente novamente em 30 segundos.'],
+      ['Retry-After 1', { 'retry-after': '1' }, 'Muitas tentativas. Tente novamente em 1 segundo.'],
+      ['sem Retry-After (CORS não expõe)', {}, 'Muitas tentativas. Tente novamente mais tarde.'],
+      ['sem headers', undefined, 'Muitas tentativas. Tente novamente mais tarde.'],
+      ['Retry-After em data HTTP', { 'retry-after': 'Wed, 21 Oct 2026 07:28:00 GMT' }, 'Muitas tentativas. Tente novamente mais tarde.'],
+      ['Retry-After 0', { 'retry-after': '0' }, 'Muitas tentativas. Tente novamente mais tarde.'],
+    ])('%s → mensagem exata e o mesmo token no reenvio', async (_caso, headers, esperado) => {
+      api.post.mockRejectedValueOnce(erro429(headers)).mockResolvedValueOnce({ status: 204 });
+      renderPagina(`/redefinir-senha#token=${TOKEN}`);
+
+      preencher('novaSenha1');
+      enviar();
+
+      expect((await screen.findByText(esperado)).textContent).toBe(esperado);
+      expect(screen.queryByText(MENSAGEM_FALHA)).toBeNull();
+      expect(screen.queryByText(/link inválido ou expirado/i)).toBeNull();
+
+      enviar();
+      await screen.findByText(/senha redefinida com sucesso/i);
+      expect(api.post).toHaveBeenNthCalledWith(2, '/auth/senha/redefinir', { token: TOKEN, novaSenha: 'novaSenha1' });
+    });
+  });
+
+  describe('regressão: acessibilidade e duplo envio', () => {
+    it('"As senhas não coincidem" é anunciado como alerta', () => {
+      renderPagina(`/redefinir-senha#token=${TOKEN}`);
+
+      preencher('novaSenha1', 'novaSenha2');
+      enviar();
+
+      expect(screen.getByRole('alert').textContent).toBe('As senhas não coincidem');
+    });
+
+    it('dois envios no mesmo ciclo de render → uma chamada só (guarda por ref)', () => {
+      api.post.mockReturnValue(new Promise(() => {}));
+      renderPagina(`/redefinir-senha#token=${TOKEN}`);
+      preencher('novaSenha1');
+      const form = screen.getByRole('button', { name: 'Redefinir senha' }).closest('form');
+
+      act(() => {
+        fireEvent.submit(form);
+        fireEvent.submit(form);
+      });
+
+      expect(api.post).toHaveBeenCalledTimes(1);
     });
   });
 

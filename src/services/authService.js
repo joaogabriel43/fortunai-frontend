@@ -98,8 +98,11 @@ export async function solicitarRedefinicaoSenha(email) {
 }
 
 // O token do link só viaja aqui, no corpo do POST — nunca em URL, storage ou log.
+// No 204 o backend já revogou todas as sessões: as credenciais locais viraram lixo.
 export async function redefinirSenha(token, novaSenha) {
   await api.post('/auth/senha/redefinir', { token, novaSenha });
+  localStorage.removeItem('authToken');
+  localStorage.removeItem('refreshToken');
 }
 
 /**

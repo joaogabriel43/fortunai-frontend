@@ -13,6 +13,17 @@ import { PAGINAS } from '../seo/paginas';
 const MENSAGEM_POLITICA = 'A senha precisa ter pelo menos 8 caracteres, com pelo menos 1 letra e 1 número.';
 const MENSAGEM_DIVERGENTE = 'As senhas não coincidem';
 const MENSAGEM_FALHA = 'Não foi possível redefinir a senha agora. Tente novamente em instantes.';
+const MENSAGEM_LIMITE = 'Muitas tentativas. Tente novamente mais tarde.';
+const ESPERA_REDIRECIONAMENTO_MS = 5000;
+
+// Retry-After legível = inteiro positivo de segundos. Data HTTP, vazio ou
+// ausente (o CORS do backend não expõe o header) caem na mensagem sem prazo.
+const mensagemLimite = (retryAfter) => {
+  const segundos = Number(retryAfter);
+  if (!retryAfter || !Number.isInteger(segundos) || segundos <= 0) return MENSAGEM_LIMITE;
+  const [n, unidade] = segundos < 60 ? [segundos, 'segundo'] : [Math.ceil(segundos / 60), 'minuto'];
+  return `Muitas tentativas. Tente novamente em ${n} ${unidade}${n === 1 ? '' : 's'}.`;
+};
 
 // O token do link vem SÓ do fragmento (#token=...): o fragmento não vai ao
 // servidor nem ao header Referer. A query string (?token=) é ignorada de propósito.
@@ -40,8 +51,10 @@ const RedefinirSenha = () => {
   const [sucesso, setSucesso] = useState(false);
   const [tentouEnviar, setTentouEnviar] = useState(false);
   const [senhaRecusada, setSenhaRecusada] = useState(false);
-  const [falhou, setFalhou] = useState(false);
+  const [mensagemErro, setMensagemErro] = useState('');
   const resultadoRef = useRef(null);
+  // Guarda de duplo envio síncrona: o estado só atualiza no próximo render.
+  const enviandoRef = useRef(false);
   const senhaRef = useRef(null);
   const confirmarRef = useRef(null);
 
@@ -65,7 +78,7 @@ const RedefinirSenha = () => {
 
   useEffect(() => {
     if (!sucesso) return undefined;
-    const timer = setTimeout(() => navigate('/login', { replace: true }), 2000);
+    const timer = setTimeout(() => navigate('/login', { replace: true }), ESPERA_REDIRECIONAMENTO_MS);
     return () => clearTimeout(timer);
   }, [sucesso, navigate]);
 
@@ -75,9 +88,9 @@ const RedefinirSenha = () => {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (enviando) return;
+    if (enviandoRef.current) return;
     setTentouEnviar(true);
-    setFalhou(false);
+    setMensagemErro('');
     if (!senhaValida(senha)) {
       senhaRef.current?.focus();
       return;
@@ -86,6 +99,7 @@ const RedefinirSenha = () => {
       confirmarRef.current?.focus();
       return;
     }
+    enviandoRef.current = true;
     setEnviando(true);
     try {
       await authService.redefinirSenha(token, senha);
@@ -98,17 +112,19 @@ const RedefinirSenha = () => {
       const codigo = err?.response?.data?.codigo;
       if (status === 400 && codigo === 'TOKEN_INVALIDO') {
         setToken('');
-      } else if ((status === 400 && codigo === 'SENHA_INVALIDA') || status === 422) {
+      } else if (status === 400 && codigo === 'SENHA_INVALIDA') {
         // Senha fraca não queima o token: o formulário segue usável.
-        // O 422 é o legado da SenhaInvalidaException, anterior ao ADR-076.
         setSenhaRecusada(true);
         senhaRef.current?.focus();
+      } else if (status === 429) {
+        setMensagemErro(mensagemLimite(err.response.headers?.['retry-after']));
       } else {
-        // 400 sem codigo, 429, 5xx, rede: o token segue em memória para nova tentativa.
-        setFalhou(true);
+        // 400 sem codigo, 5xx, rede: o token segue em memória para nova tentativa.
+        setMensagemErro(MENSAGEM_FALHA);
       }
       logErroSeguro('Erro ao redefinir senha', err);
     } finally {
+      enviandoRef.current = false;
       setEnviando(false);
     }
   };
@@ -187,8 +203,7 @@ const RedefinirSenha = () => {
                 ))}
               </>
             }
-            slotProps={{ formHelperText: { component: 'div' } }}
-            InputLabelProps={{ shrink: true }}
+            slotProps={{ formHelperText: { component: 'div' }, inputLabel: { shrink: true } }}
             sx={inputSx}
           />
           <PasswordField
@@ -204,14 +219,22 @@ const RedefinirSenha = () => {
             onChange={(e) => setConfirmarSenha(e.target.value)}
             inputRef={confirmarRef}
             error={senhasDivergem}
-            helperText={senhasDivergem ? MENSAGEM_DIVERGENTE : ''}
-            InputLabelProps={{ shrink: true }}
+            helperText={
+              senhasDivergem ? (
+                <Box component="span" role="alert">
+                  {MENSAGEM_DIVERGENTE}
+                </Box>
+              ) : (
+                ''
+              )
+            }
+            slotProps={{ inputLabel: { shrink: true } }}
             sx={inputSx}
           />
 
-          {falhou && (
+          {mensagemErro && (
             <Alert severity="error" sx={{ mt: '8px' }}>
-              {MENSAGEM_FALHA}
+              {mensagemErro}
             </Alert>
           )}
 
