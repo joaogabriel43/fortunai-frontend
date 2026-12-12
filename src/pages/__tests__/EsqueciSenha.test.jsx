@@ -114,3 +114,22 @@ describe('regressão: 429 e falha de rede não fingem que o link saiu', () => {
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('regressão: mensagem de erro some quando o e-mail é corrigido', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('429 → alerta na tela; editar o e-mail tira o alerta', async () => {
+    api.post.mockRejectedValue(Object.assign(new Error('429'), { response: { status: 429 } }));
+    renderPagina();
+
+    enviar('pessoa@exemplo.com');
+    expect((await screen.findByRole('alert')).textContent).toBe('Muitas tentativas. Tente novamente mais tarde.');
+
+    fireEvent.change(screen.getByLabelText(/e-mail/i), { target: { value: 'outra@exemplo.com' } });
+
+    expect(screen.queryByRole('alert')).toBe(null);
+    expect(screen.getByLabelText(/e-mail/i).value).toBe('outra@exemplo.com');
+  });
+});

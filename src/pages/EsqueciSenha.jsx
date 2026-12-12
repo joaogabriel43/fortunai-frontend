@@ -97,7 +97,7 @@ const EsqueciSenha = () => {
                 autoComplete="email"
                 autoFocus
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setEmail(e.target.value); setMensagemErro(''); }}
                 slotProps={{ inputLabel: { shrink: true } }}
                 sx={inputSx}
               />

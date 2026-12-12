@@ -98,13 +98,20 @@ export function AuthProvider({ children }) {
     // foi destruído — antes, a limpeza era uma promise solta e a próxima conta
     // podia logar com o cache da anterior ainda de pé. `authLogout` nunca
     // rejeita e tem teto de tempo próprio, então isto não trava a UI.
-    const logout = useCallback(async () => {
+    // Derruba só a sessão em memória, sem navegar. Usado também pelo
+    // RedefinirSenha: no 204 o backend já revogou as sessões e a tela de
+    // sucesso precisa continuar de pé até o redirecionamento.
+    const encerrarSessaoLocal = useCallback(() => {
         setUser(null);
         setToken(null);
         try { delete api.defaults.headers.common['Authorization']; } catch (_) {}
+    }, []);
+
+    const logout = useCallback(async () => {
+        encerrarSessaoLocal();
         await authLogout();
         navigate('/login');
-    }, [navigate]);
+    }, [navigate, encerrarSessaoLocal]);
 
     const updateUser = useCallback((partial) => {
         if (partial && typeof partial === 'object' && !Array.isArray(partial)) {
@@ -124,9 +131,10 @@ export function AuthProvider({ children }) {
         loading,
         login,
         logout,
+        encerrarSessaoLocal,
         updateUser,
         isAuthenticated: sessaoValida(token)
-    }), [user, token, loading, login, logout, updateUser]);
+    }), [user, token, loading, login, logout, encerrarSessaoLocal, updateUser]);
 
     return (
         <AuthContext.Provider value={value}>

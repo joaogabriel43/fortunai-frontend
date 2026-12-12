@@ -2,9 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import RedefinirSenha from '../RedefinirSenha';
+import { AuthProvider, useAuth } from '../../contexts/AuthContext';
 
 vi.mock('../../services/api', () => ({
-  default: { post: vi.fn() },
+  default: { post: vi.fn(), get: vi.fn(), defaults: { headers: { common: {} } } },
 }));
 
 import api from '../../services/api';
@@ -15,14 +16,18 @@ const MENSAGEM_FALHA = 'Não foi possível redefinir a senha agora. Tente novame
 
 const Rota = () => <div data-testid="rota-atual">{useLocation().pathname}</div>;
 
-const renderPagina = (urlDoNavegador) => {
+// Como no App.jsx: a rota pública fica dentro do AuthProvider.
+const renderPagina = (urlDoNavegador, sonda = null) => {
   window.history.replaceState(null, '', urlDoNavegador);
   return render(
     <MemoryRouter initialEntries={['/redefinir-senha']}>
-      <Routes>
-        <Route path="/redefinir-senha" element={<RedefinirSenha />} />
-        <Route path="/login" element={<Rota />} />
-      </Routes>
+      <AuthProvider>
+        {sonda}
+        <Routes>
+          <Route path="/redefinir-senha" element={<RedefinirSenha />} />
+          <Route path="/login" element={<Rota />} />
+        </Routes>
+      </AuthProvider>
     </MemoryRouter>
   );
 };
@@ -57,7 +62,9 @@ describe('RedefinirSenha', () => {
       const replaceState = vi.spyOn(window.history, 'replaceState');
       render(
         <MemoryRouter>
-          <RedefinirSenha />
+          <AuthProvider>
+            <RedefinirSenha />
+          </AuthProvider>
         </MemoryRouter>
       );
 
@@ -322,5 +329,59 @@ describe('RedefinirSenha', () => {
       spies.forEach((spy) => spy.mockRestore());
       expect(comToken).toEqual([]);
     });
+  });
+});
+
+describe('regressão: 204 encerra também a sessão em memória', () => {
+  const JWT_VALIDO = `x.${btoa(JSON.stringify({ exp: 4102444800 }))}.y`;
+  let contexto;
+  const Sonda = () => {
+    contexto = useAuth();
+    return <div data-testid="usuario">{contexto.user?.id ?? ''}</div>;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.setItem('authToken', JWT_VALIDO);
+    localStorage.setItem('refreshToken', 'refresh-antigo');
+    api.defaults.headers.common.Authorization = `Bearer ${JWT_VALIDO}`;
+    api.get.mockResolvedValue({ data: { id: 'user-123' } });
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    delete api.defaults.headers.common.Authorization;
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('sem Authorization padrão no axios, usuário e token nulos, e a tela de sucesso fica', async () => {
+    api.post.mockResolvedValue({ status: 204 });
+    renderPagina(`/redefinir-senha#token=${TOKEN}`, <Sonda />);
+    await screen.findByText('user-123');
+
+    preencher('novaSenha1');
+    enviar();
+
+    await screen.findByText(/senha redefinida com sucesso/i);
+    expect('Authorization' in api.defaults.headers.common).toBe(false);
+    expect(contexto.user).toBe(null);
+    expect(contexto.token).toBe(null);
+    expect(contexto.isAuthenticated).toBe(false);
+    expect(screen.getByTestId('usuario').textContent).toBe('');
+    expect(screen.queryByTestId('rota-atual')).toBe(null);
+  });
+
+  it('falha → a sessão em memória fica como estava', async () => {
+    api.post.mockRejectedValue(Object.assign(new Error('500'), { response: { status: 500 } }));
+    renderPagina(`/redefinir-senha#token=${TOKEN}`, <Sonda />);
+    await screen.findByText('user-123');
+
+    preencher('novaSenha1');
+    enviar();
+
+    await screen.findByText(MENSAGEM_FALHA);
+    expect(api.defaults.headers.common.Authorization).toBe(`Bearer ${JWT_VALIDO}`);
+    expect(contexto.user).toEqual({ id: 'user-123' });
+    expect(contexto.token).toBe(JWT_VALIDO);
   });
 });

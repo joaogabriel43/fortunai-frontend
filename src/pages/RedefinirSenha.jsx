@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Box, Paper, Typography, Button, Alert, Link } from '@mui/material';
 import authService from '../services/authService';
+import { useAuth } from '../contexts/AuthContext';
 import { logErroSeguro } from '../utils/apiErrorUtils';
 import { regrasSenha, senhaValida } from '../utils/senhaPolicy';
 import PasswordField from '../components/PasswordField';
@@ -43,6 +44,7 @@ const lerTokenDoFragmento = () => {
 
 const RedefinirSenha = () => {
   const navigate = useNavigate();
+  const { encerrarSessaoLocal } = useAuth();
   // O token vive só neste estado: nunca em storage, URL montada ou log.
   const [token, setToken] = useState(lerTokenDoFragmento);
   const [senha, setSenha] = useState('');
@@ -103,6 +105,8 @@ const RedefinirSenha = () => {
     setEnviando(true);
     try {
       await authService.redefinirSenha(token, senha);
+      // O backend revogou as sessões: a memória cai junto com o localStorage.
+      encerrarSessaoLocal();
       setToken('');
       setSucesso(true);
     } catch (err) {
