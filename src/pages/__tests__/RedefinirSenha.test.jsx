@@ -386,6 +386,22 @@ describe('regressão: 204 encerra também a sessão em memória', () => {
 
     await act(async () => { responderMe({ data: { id: 'user-123' } }); });
 
+    expect(api.get).toHaveBeenCalledWith('/auth/me');
+    expect(contexto.user).toBe(null);
+    expect(contexto.token).toBe(null);
+    expect(screen.getByTestId('usuario').textContent).toBe('');
+  });
+
+  it('storage limpo por fora (logout em outra aba) com o /auth/me pendente → user e token nulos', async () => {
+    let responderMe;
+    api.get.mockReturnValue(new Promise((resolve) => { responderMe = resolve; }));
+    renderPagina(`/redefinir-senha#token=${TOKEN}`, <Sonda />);
+    expect(api.get).toHaveBeenCalledWith('/auth/me');
+    expect(contexto.token).toBe(JWT_VALIDO);
+
+    localStorage.clear();
+    await act(async () => { responderMe({ data: { id: 'user-123' } }); });
+
     expect(contexto.user).toBe(null);
     expect(contexto.token).toBe(null);
     expect(screen.getByTestId('usuario').textContent).toBe('');

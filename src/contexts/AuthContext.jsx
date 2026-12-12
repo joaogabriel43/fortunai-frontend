@@ -41,9 +41,16 @@ export function AuthProvider({ children }) {
             setToken(existingToken);
             api.get('/auth/me')
                 .then(response => {
-                    // A sessão pode ter caído enquanto o /auth/me voava (ex.: 204 do
-                    // RedefinirSenha): sem token no storage, não ressuscita o usuário.
-                    if (getStoredToken()) setUser(response.data);
+                    // A sessão pode ter caído enquanto o /auth/me voava (204 do
+                    // RedefinirSenha, logout em outra aba): sem token no storage, não
+                    // ressuscita o usuário e derruba também o token em memória, senão
+                    // o ProtectedRoute renderiza o Layout com user nulo.
+                    if (getStoredToken()) {
+                        setUser(response.data);
+                    } else {
+                        setUser(null);
+                        setToken(null);
+                    }
                 })
                 .catch(() => {
                     localStorage.removeItem('authToken');
