@@ -15,7 +15,8 @@ import { formatBRL } from '../components/ui'
 import ConsentimentoModal from '../components/ConsentimentoModal'
 import api from '../services/api'
 import {
-  assinaturaService, CICLOS, isCheckoutUrlConfiavel, mensagemLimite, motivoErroAssinatura,
+  assinaturaService, CICLOS, isCheckoutUrlConfiavel, MENSAGEM_LIMITE, mensagemLimite,
+  motivoErroAssinatura,
 } from '../services/assinaturaService'
 
 const FEATURES_FREE = [
@@ -69,7 +70,7 @@ const MENSAGEM_ERRO_ASSINATURA = {
   gateway: 'O Mercado Pago não respondeu agora. Tente novamente em instantes.',
   conflito: 'Você já tem uma assinatura em vigor. Veja os detalhes em Configurações > Conta.',
   'termos-pendentes': 'Não foi possível confirmar o aceite dos termos. Tente novamente.',
-  limite: 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.',
+  limite: MENSAGEM_LIMITE,
   erro: 'Não foi possível abrir o pagamento agora. Tente novamente.',
 }
 
@@ -257,6 +258,23 @@ const PlanoPage = () => {
   const pagamentos = usePagamentosHabilitados()
   const liberado = pagamentos === true
   const [ofertas, setOfertas] = useState(undefined)
+  const [tentando, setTentando] = useState(false)
+  // Com o status falhando ou carregando, `plano` é só o padrão 'FREE': não afirmar plano nenhum.
+  const planoConhecido = !loading && !erroPlano
+
+  // Estado local, e não `loading` do hook: `loading` trocaria os botões pelo esqueleto.
+  const tentarDeNovo = async () => {
+    setTentando(true)
+    await recarregar()
+    setTentando(false)
+  }
+
+  // Voltar do Mercado Pago pelo bfcache devolve a página como saiu: o plano pode ter mudado.
+  useEffect(() => {
+    const aoVoltar = (e) => { if (e.persisted) recarregar() }
+    window.addEventListener('pageshow', aoVoltar)
+    return () => window.removeEventListener('pageshow', aoVoltar)
+  }, [recarregar])
 
   useEffect(() => {
     if (!liberado) return undefined
@@ -280,7 +298,7 @@ const PlanoPage = () => {
         <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
           Comece gratuitamente, faça upgrade quando precisar
         </Typography>
-        {!loading && (
+        {planoConhecido && (
           <Chip
             icon={<StarIcon sx={{ fontSize: '14px !important' }} />}
             label={`Plano atual: ${plano}`}
@@ -303,7 +321,7 @@ const PlanoPage = () => {
           <CardContent sx={{ p: 3 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
               <Typography variant="h6" fontWeight={700} sx={{ color: 'text.primary' }}>Free</Typography>
-              {!isPremium && (
+              {planoConhecido && !isPremium && (
                 <Chip
                   label="Seu plano atual"
                   size="small"
@@ -397,7 +415,11 @@ const PlanoPage = () => {
                 severity="warning"
                 role="alert"
                 sx={{ mt: 3 }}
-                action={<Button color="inherit" size="small" onClick={recarregar}>Tentar de novo</Button>}
+                action={(
+                  <Button color="inherit" size="small" onClick={tentarDeNovo} disabled={tentando}>
+                    Tentar de novo
+                  </Button>
+                )}
               >
                 Não foi possível confirmar seu plano agora.
               </Alert>

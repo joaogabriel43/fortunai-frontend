@@ -193,7 +193,8 @@ describe('AssinaturaStatus', () => {
     }
 
     it.each([
-      [undefined, 'Muitas tentativas. Tente novamente mais tarde.'],
+      // Mesmo texto padrão do checkout (PlanoPage): uma mensagem só para o 429.
+      [undefined, 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'],
       [{ 'retry-after': '30' }, 'Muitas tentativas. Tente novamente em 30 segundos.'],
     ])('headers %j', async (headers, esperado) => {
       assinaturaService.status.mockResolvedValue(mensalAtiva)

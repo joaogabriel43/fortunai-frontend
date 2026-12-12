@@ -5,7 +5,7 @@ import {
 } from '@mui/material'
 import { Link as RouterLink } from 'react-router-dom'
 import {
-  assinaturaService, CICLOS, mensagemLimite, motivoErroAssinatura, STATUS,
+  assinaturaService, CICLOS, MENSAGEM_LIMITE, mensagemLimite, motivoErroAssinatura, STATUS,
 } from '../../services/assinaturaService'
 import { formatarDataLocal, hojeLocal } from '../../utils/dateUtils'
 
@@ -26,7 +26,7 @@ const formatar = (valor) => formatarDataLocal(dia(valor), { day: '2-digit', mont
 const MENSAGEM_ERRO_CANCELAR = {
   gateway: 'O Mercado Pago não respondeu. Tente de novo em instantes; nada foi alterado.',
   desabilitado: 'O cancelamento está indisponível no momento. Tente mais tarde.',
-  limite: 'Muitas tentativas. Tente novamente mais tarde.',
+  limite: MENSAGEM_LIMITE,
   erro: 'Não foi possível cancelar agora. Tente novamente.',
 }
 

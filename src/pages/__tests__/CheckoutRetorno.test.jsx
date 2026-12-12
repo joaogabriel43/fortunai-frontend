@@ -24,9 +24,32 @@ const flush = () => act(async () => { await Promise.resolve() })
 beforeEach(() => vi.clearAllMocks())
 
 describe('regressão: consultas automáticas paravam em 30 s', () => {
-  it('cobre 1 min: 12 consultas de 5 s', () => {
-    expect(INTERVALO_CONSULTA_MS).toBe(5000)
-    expect(MAX_CONSULTAS_AUTOMATICAS).toBe(12)
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  // Números literais de propósito: mexer nas constantes tem de quebrar este teste.
+  it('pendente: 7 consultas aos 30 s, 12 aos 55 s, e nenhuma depois', async () => {
+    assinaturaService.status.mockResolvedValue({ status: 'PENDENTE' })
+    renderPage()
+    await flush()
+    expect(assinaturaService.status).toHaveBeenCalledTimes(1)
+
+    const avancar5s = async (vezes) => {
+      // Um act por intervalo: o próximo timer só é agendado quando o act termina.
+      for (let i = 0; i < vezes; i += 1) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      }
+    }
+
+    await avancar5s(6)
+    expect(assinaturaService.status).toHaveBeenCalledTimes(7)
+
+    await avancar5s(5)
+    expect(assinaturaService.status).toHaveBeenCalledTimes(12)
+
+    await avancar5s(6)
+    expect(assinaturaService.status).toHaveBeenCalledTimes(12)
+    expect(screen.getByText(/está demorando mais que o normal/)).toBeInTheDocument()
   })
 })
 

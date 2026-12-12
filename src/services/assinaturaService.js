@@ -64,6 +64,9 @@ export const motivoErroAssinatura = (error) => {
   return 'erro'
 }
 
+/** Texto do 429 sem `retry-after` legível; o mesmo no checkout e no cancelamento. */
+export const MENSAGEM_LIMITE = 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'
+
 /**
  * Mensagem do 429. Com `retry-after` em segundos inteiros, diz quanto esperar; sem ele
  * (ausente, data HTTP ou não exposto pelo CORS), devolve `padrao`.

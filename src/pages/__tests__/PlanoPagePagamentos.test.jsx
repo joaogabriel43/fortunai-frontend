@@ -39,7 +39,7 @@ beforeEach(() => {
     data: { consentido: false, versaoTermos: '2.0', versaoPrivacidade: '2.1', pendente: true, versaoTermosAceita: '1.0' },
   })
   api.post.mockResolvedValue({ data: null })
-  usePlano.mockReturnValue({ plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: false })
+  usePlano.mockReturnValue({ plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: false, recarregar: vi.fn() })
   usePagamentosHabilitados.mockReturnValue(true)
   assinaturaService.ofertas.mockResolvedValue(OFERTAS)
   assign = vi.fn()
@@ -146,7 +146,7 @@ describe('PlanoPage com pagamentos liberados', () => {
     [erroHttp(409, { erro: 'ASSINATURA_VIGENTE' }), 'já tem uma assinatura em vigor'],
     // regressão: 409 de lock otimista não é "assinatura em vigor".
     [erroHttp(409, { erro: 'Conflito' }), 'Não foi possível abrir o pagamento agora. Tente novamente.'],
-    [erroHttp(429), 'Muitas tentativas seguidas'],
+    [erroHttp(429), 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'],
     [erroHttp(503, { erro: 'PAGAMENTOS_DESABILITADOS' }), 'indisponível no momento'],
     [erroHttp(502, { erro: 'GATEWAY_INDISPONIVEL' }), 'O Mercado Pago não respondeu agora'],
   ])('mostra a mensagem certa para o erro %#', async (erro, trecho) => {
