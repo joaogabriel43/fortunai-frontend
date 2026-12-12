@@ -27,6 +27,24 @@ describe('regressão: consultas automáticas paravam em 30 s', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
+  it('cobre 1 min: 12 consultas de 5 s', () => {
+    expect(INTERVALO_CONSULTA_MS).toBe(5000)
+    expect(MAX_CONSULTAS_AUTOMATICAS).toBe(12)
+  })
+
+  it('a 2ª consulta só sai aos 5 s exatos: nenhuma aos 4999 ms', async () => {
+    assinaturaService.status.mockResolvedValue({ status: 'PENDENTE' })
+    renderPage()
+    await flush()
+    expect(assinaturaService.status).toHaveBeenCalledTimes(1)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(4999) })
+    expect(assinaturaService.status).toHaveBeenCalledTimes(1)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+    expect(assinaturaService.status).toHaveBeenCalledTimes(2)
+  })
+
   // Números literais de propósito: mexer nas constantes tem de quebrar este teste.
   it('pendente: 7 consultas aos 30 s, 12 aos 55 s, e nenhuma depois', async () => {
     assinaturaService.status.mockResolvedValue({ status: 'PENDENTE' })

@@ -508,6 +508,20 @@ describe('regressão: assinante Premium via "Assinar" antes de /plano/status res
     expect(recarregar).toHaveBeenCalledTimes(1)
     expect(assinaturaService.iniciar).not.toHaveBeenCalled()
   })
+
+  describe('regressão: "Tentar de novo" ficava travado se a recarga rejeitasse', () => {
+    it('recarregar rejeita: o botão volta a habilitar', async () => {
+      const recarregar = vi.fn().mockRejectedValue(new Error('rede'))
+      usePlano.mockReturnValue({
+        plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: false, erro: true, recarregar,
+      })
+      renderPage()
+      const botao = await screen.findByRole('button', { name: 'Tentar de novo' })
+      await userEvent.click(botao)
+      expect(recarregar).toHaveBeenCalledTimes(1)
+      await waitFor(() => expect(botao).toBeEnabled())
+    })
+  })
 })
 
 describe('regressão: 429 do checkout ignorava o retry-after', () => {

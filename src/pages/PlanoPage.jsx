@@ -262,11 +262,17 @@ const PlanoPage = () => {
   // Com o status falhando ou carregando, `plano` é só o padrão 'FREE': não afirmar plano nenhum.
   const planoConhecido = !loading && !erroPlano
 
-  // Estado local, e não `loading` do hook: `loading` trocaria os botões pelo esqueleto.
+  // Estado local: o `usePlano` não expõe "recarga em andamento", e ligar o `loading` dele
+  // numa recarga faria Sidebar, PlanoBadge e IrPage piscarem.
   const tentarDeNovo = async () => {
     setTentando(true)
-    await recarregar()
-    setTentando(false)
+    try {
+      await recarregar()
+    } catch {
+      // A falha já aparece no `erro` do usePlano; aqui só não pode virar rejeição solta.
+    } finally {
+      setTentando(false)
+    }
   }
 
   // Voltar do Mercado Pago pelo bfcache devolve a página como saiu: o plano pode ter mudado.
