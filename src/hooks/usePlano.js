@@ -13,13 +13,17 @@ const RECURSO_LABELS = {
 const usePlano = () => {
   const [status, setStatus] = useState(null)
   const [loading, setLoading] = useState(true)
+  // Falha de /plano/status: sem isso, "não sei" e "Gratuito" são indistinguíveis para a tela.
+  const [erro, setErro] = useState(false)
 
   const carregar = useCallback(async () => {
     try {
       const res = await api.get('/plano/status')
       setStatus(res.data)
+      setErro(false)
     } catch {
       setStatus(null)
+      setErro(true)
     } finally {
       setLoading(false)
     }
@@ -41,7 +45,7 @@ const usePlano = () => {
 
   const isUpgradeNeeded = (recurso) => isLimitado(recurso)
 
-  return { plano: status?.plano ?? 'FREE', isPremium, isLimitado, getUso, isUpgradeNeeded, loading, recarregar: carregar }
+  return { plano: status?.plano ?? 'FREE', isPremium, isLimitado, getUso, isUpgradeNeeded, loading, erro, recarregar: carregar }
 }
 
 export { RECURSO_LABELS }

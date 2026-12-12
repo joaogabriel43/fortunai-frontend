@@ -27,6 +27,9 @@ export const CODIGO_REEMBOLSO_INDISPONIVEL = 'REEMBOLSO_INDISPONIVEL'
 /** Código do 409 do checkout quando falta aceitar a versão vigente dos termos (fortunai#71). */
 export const CODIGO_TERMOS_PENDENTES = 'TERMOS_PENDENTES'
 
+/** Código do 409 do checkout quando o usuário já tem assinatura em vigor. */
+export const CODIGO_ASSINATURA_VIGENTE = 'ASSINATURA_VIGENTE'
+
 /**
  * Só redireciona para o checkout do Mercado Pago. A URL vem do nosso backend, mas
  * conferir o destino barra um open redirect caso a resposta seja adulterada.
@@ -54,10 +57,26 @@ export const motivoErroAssinatura = (error) => {
   if (status === 502) return 'gateway'
   if (status === 409 && codigo === CODIGO_REEMBOLSO_INDISPONIVEL) return 'reembolso-indisponivel'
   if (status === 409 && codigo === CODIGO_TERMOS_PENDENTES) return 'termos-pendentes'
-  if (status === 409) return 'conflito'
+  // 409 sem esse código é conflito de versão (lock otimista), não "já tem assinatura".
+  if (status === 409 && codigo === CODIGO_ASSINATURA_VIGENTE) return 'conflito'
   if (status === 429) return 'limite'
   if (status === 404) return 'sem-assinatura'
   return 'erro'
+}
+
+/**
+ * Mensagem do 429. Com `retry-after` em segundos inteiros, diz quanto esperar; sem ele
+ * (ausente, data HTTP ou não exposto pelo CORS), devolve `padrao`.
+ */
+export const mensagemLimite = (error, padrao) => {
+  const bruto = String(error?.response?.headers?.['retry-after'] ?? '')
+  const segundos = /^\d+$/.test(bruto) ? Number(bruto) : 0
+  if (segundos <= 0) return padrao
+  const minutos = Math.ceil(segundos / 60)
+  const espera = segundos < 60
+    ? `${segundos} segundo${segundos === 1 ? '' : 's'}`
+    : `${minutos} minuto${minutos === 1 ? '' : 's'}`
+  return `Muitas tentativas. Tente novamente em ${espera}.`
 }
 
 export const assinaturaService = {

@@ -23,6 +23,13 @@ const flush = () => act(async () => { await Promise.resolve() })
 
 beforeEach(() => vi.clearAllMocks())
 
+describe('regressão: consultas automáticas paravam em 30 s', () => {
+  it('cobre 1 min: 12 consultas de 5 s', () => {
+    expect(INTERVALO_CONSULTA_MS).toBe(5000)
+    expect(MAX_CONSULTAS_AUTOMATICAS).toBe(12)
+  })
+})
+
 describe('CheckoutRetorno', () => {
   it('ignora ?status=approved quando o backend diz que nada foi aprovado', async () => {
     assinaturaService.status.mockResolvedValue({ status: 'CANCELADA' })

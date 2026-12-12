@@ -144,6 +144,8 @@ describe('PlanoPage com pagamentos liberados', () => {
 
   it.each([
     [erroHttp(409, { erro: 'ASSINATURA_VIGENTE' }), 'já tem uma assinatura em vigor'],
+    // regressão: 409 de lock otimista não é "assinatura em vigor".
+    [erroHttp(409, { erro: 'Conflito' }), 'Não foi possível abrir o pagamento agora. Tente novamente.'],
     [erroHttp(429), 'Muitas tentativas seguidas'],
     [erroHttp(503, { erro: 'PAGAMENTOS_DESABILITADOS' }), 'indisponível no momento'],
     [erroHttp(502, { erro: 'GATEWAY_INDISPONIVEL' }), 'O Mercado Pago não respondeu agora'],
@@ -453,5 +455,68 @@ describe('PlanoPage com pagamentos não liberados pelo backend', () => {
     expect(screen.queryByRole('button', { name: /Começar Premium/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Assinar mensal/ })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Carregando planos')).toBeInTheDocument()
+  })
+})
+
+describe('regressão: botões presos ao voltar do Mercado Pago pelo bfcache', () => {
+  const pageshow = (persisted) => {
+    const evento = new Event('pageshow')
+    Object.defineProperty(evento, 'persisted', { value: persisted })
+    act(() => { window.dispatchEvent(evento) })
+  }
+  const sairParaOCheckout = async () => {
+    assinaturaService.iniciar.mockResolvedValue({ checkoutUrl: 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=abc' })
+    renderPage()
+    await userEvent.click(await botaoPronto(ANUAL))
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
+    expect(screen.getByRole('button', { name: ANUAL })).toBeDisabled()
+  }
+
+  it('pageshow com persisted: os dois botões voltam a ficar disponíveis', async () => {
+    await sairParaOCheckout()
+    pageshow(true)
+    expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
+    expect(screen.getByRole('button', { name: MENSAL })).toBeEnabled()
+  })
+
+  it('pageshow sem persisted (carga normal) não mexe no estado', async () => {
+    await sairParaOCheckout()
+    pageshow(false)
+    expect(screen.getByRole('button', { name: ANUAL })).toBeDisabled()
+  })
+})
+
+describe('regressão: assinante Premium via "Assinar" antes de /plano/status responder', () => {
+  it('com o plano carregando: nenhum botão de assinatura, só o esqueleto', async () => {
+    // Antes da resposta o hook devolve isPremium false para todo mundo.
+    usePlano.mockReturnValue({ plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: true })
+    renderPage()
+    await waitFor(() => expect(assinaturaService.ofertas).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('button', { name: /Assinar/ })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Carregando planos')).toBeInTheDocument()
+  })
+
+  it('/plano/status falhou: não oferece o checkout e deixa tentar de novo', async () => {
+    const recarregar = vi.fn()
+    usePlano.mockReturnValue({
+      plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: false, erro: true, recarregar,
+    })
+    renderPage()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível confirmar seu plano agora.')
+    expect(screen.queryByRole('button', { name: /Assinar/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect(recarregar).toHaveBeenCalledTimes(1)
+    expect(assinaturaService.iniciar).not.toHaveBeenCalled()
+  })
+})
+
+describe('regressão: 429 do checkout ignorava o retry-after', () => {
+  it('retry-after legível entra na mensagem', async () => {
+    assinaturaService.iniciar.mockRejectedValue(
+      Object.assign(new Error('http'), { response: { status: 429, headers: { 'retry-after': '120' } } }),
+    )
+    renderPage()
+    await userEvent.click(await botaoPronto(ANUAL))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Muitas tentativas. Tente novamente em 2 minutos.')
   })
 })

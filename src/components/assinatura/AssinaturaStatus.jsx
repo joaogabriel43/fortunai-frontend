@@ -4,7 +4,9 @@ import {
   DialogContent, DialogTitle, FormControlLabel, Skeleton, Typography,
 } from '@mui/material'
 import { Link as RouterLink } from 'react-router-dom'
-import { assinaturaService, CICLOS, motivoErroAssinatura, STATUS } from '../../services/assinaturaService'
+import {
+  assinaturaService, CICLOS, mensagemLimite, motivoErroAssinatura, STATUS,
+} from '../../services/assinaturaService'
 import { formatarDataLocal, hojeLocal } from '../../utils/dateUtils'
 
 const ROTULO_STATUS = {
@@ -24,6 +26,7 @@ const formatar = (valor) => formatarDataLocal(dia(valor), { day: '2-digit', mont
 const MENSAGEM_ERRO_CANCELAR = {
   gateway: 'O Mercado Pago não respondeu. Tente de novo em instantes; nada foi alterado.',
   desabilitado: 'O cancelamento está indisponível no momento. Tente mais tarde.',
+  limite: 'Muitas tentativas. Tente novamente mais tarde.',
   erro: 'Não foi possível cancelar agora. Tente novamente.',
 }
 
@@ -123,6 +126,8 @@ export default function AssinaturaStatus({ onSuccess }) {
         setReembolso(false)
         setReembolsoIndisponivel(true)
         setErroCancelar('O prazo de 7 dias para reembolso terminou. Você ainda pode cancelar sem reembolso.')
+      } else if (motivo === 'limite') {
+        setErroCancelar(mensagemLimite(error, MENSAGEM_ERRO_CANCELAR.limite))
       } else {
         setErroCancelar(MENSAGEM_ERRO_CANCELAR[motivo] ?? MENSAGEM_ERRO_CANCELAR.erro)
       }
@@ -168,9 +173,10 @@ export default function AssinaturaStatus({ onSuccess }) {
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary">
-            {mensal
+            {podeReembolsar && reembolso && 'A assinatura é cancelada com reembolso e o acesso Premium termina agora.'}
+            {!(podeReembolsar && reembolso) && (mensal
               ? `As cobranças param. Você mantém o Premium até ${formatar(acessoAte)}.`
-              : `A assinatura não será renovada. Você mantém o Premium até ${formatar(acessoAte)}.`}
+              : `A assinatura não será renovada. Você mantém o Premium até ${formatar(acessoAte)}.`)}
           </Typography>
           {podeReembolsar && (
             <FormControlLabel

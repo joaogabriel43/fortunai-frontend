@@ -1,7 +1,7 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import api from '../api'
 import {
-  assinaturaService, CICLOS, isCheckoutUrlConfiavel, motivoErroAssinatura,
+  assinaturaService, CICLOS, isCheckoutUrlConfiavel, mensagemLimite, motivoErroAssinatura,
 } from '../assinaturaService'
 
 vi.mock('../api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
@@ -51,10 +51,45 @@ describe('motivoErroAssinatura', () => {
   it('classifica 409, 429, 404 e falha de rede', () => {
     expect(motivoErroAssinatura(erroHttp(409, { erro: 'REEMBOLSO_INDISPONIVEL' }))).toBe('reembolso-indisponivel')
     expect(motivoErroAssinatura(erroHttp(409, { erro: 'TERMOS_PENDENTES' }))).toBe('termos-pendentes')
-    expect(motivoErroAssinatura(erroHttp(409))).toBe('conflito')
     expect(motivoErroAssinatura(erroHttp(429))).toBe('limite')
     expect(motivoErroAssinatura(erroHttp(404))).toBe('sem-assinatura')
     expect(motivoErroAssinatura(new Error('Network Error'))).toBe('erro')
+  })
+
+  describe('regressão: todo 409 virava "assinatura em vigor"', () => {
+    it.each([
+      [{ erro: 'ASSINATURA_VIGENTE' }, 'conflito'],
+      [{ erro: 'Conflito' }, 'erro'],
+      [undefined, 'erro'],
+    ])('409 %j vira %s', (data, esperado) => {
+      expect(motivoErroAssinatura(erroHttp(409, data))).toBe(esperado)
+    })
+  })
+})
+
+describe('regressão: 429 ignorava o retry-after', () => {
+  const erro429 = (retryAfter) => Object.assign(new Error('http'), {
+    response: { status: 429, headers: retryAfter === undefined ? {} : { 'retry-after': retryAfter } },
+  })
+
+  it.each([
+    ['1', 'Muitas tentativas. Tente novamente em 1 segundo.'],
+    ['30', 'Muitas tentativas. Tente novamente em 30 segundos.'],
+    ['60', 'Muitas tentativas. Tente novamente em 1 minuto.'],
+    ['61', 'Muitas tentativas. Tente novamente em 2 minutos.'],
+    [3600, 'Muitas tentativas. Tente novamente em 60 minutos.'],
+  ])('retry-after %s', (valor, esperado) => {
+    expect(mensagemLimite(erro429(valor), 'padrão')).toBe(esperado)
+  })
+
+  it.each([
+    [undefined], [''], ['0'], ['-5'], ['abc'], ['1.5'], ['Wed, 21 Oct 2026 07:28:00 GMT'],
+  ])('retry-after ilegível (%s) cai na mensagem padrão', (valor) => {
+    expect(mensagemLimite(erro429(valor), 'padrão')).toBe('padrão')
+  })
+
+  it('erro sem resposta cai na mensagem padrão', () => {
+    expect(mensagemLimite(new Error('Network Error'), 'padrão')).toBe('padrão')
   })
 })
 

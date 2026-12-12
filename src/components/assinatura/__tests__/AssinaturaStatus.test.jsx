@@ -184,4 +184,41 @@ describe('AssinaturaStatus', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível cancelar agora')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
+
+  describe('regressão: 429 no cancelamento caía no erro genérico', () => {
+    const erro429 = (headers) => Object.assign(new Error('http'), { response: { status: 429, headers } })
+    const abrirEConfirmar = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancelar assinatura' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Confirmar cancelamento' }))
+    }
+
+    it.each([
+      [undefined, 'Muitas tentativas. Tente novamente mais tarde.'],
+      [{ 'retry-after': '30' }, 'Muitas tentativas. Tente novamente em 30 segundos.'],
+    ])('headers %j', async (headers, esperado) => {
+      assinaturaService.status.mockResolvedValue(mensalAtiva)
+      assinaturaService.cancelar.mockRejectedValue(erro429(headers))
+      renderStatus()
+      await abrirEConfirmar()
+      expect(await screen.findByRole('alert')).toHaveTextContent(esperado)
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+    })
+  })
+
+  describe('regressão: diálogo prometia "mantém o Premium" com o reembolso marcado', () => {
+    it('marcar o reembolso troca o texto; desmarcar devolve', async () => {
+      assinaturaService.status.mockResolvedValue(mensalAtiva)
+      renderStatus()
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancelar assinatura' }))
+      const dialog = screen.getByRole('dialog')
+      const caixa = within(dialog).getByRole('checkbox', { name: /direito de arrependimento/ })
+
+      await userEvent.click(caixa)
+      expect(within(dialog).queryByText(/Você mantém o Premium/)).not.toBeInTheDocument()
+      expect(within(dialog).getByText('A assinatura é cancelada com reembolso e o acesso Premium termina agora.')).toBeInTheDocument()
+
+      await userEvent.click(caixa)
+      expect(within(dialog).getByText('As cobranças param. Você mantém o Premium até 10 de dezembro de 2026.')).toBeInTheDocument()
+    })
+  })
 })

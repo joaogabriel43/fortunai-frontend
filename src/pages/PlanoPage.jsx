@@ -15,7 +15,7 @@ import { formatBRL } from '../components/ui'
 import ConsentimentoModal from '../components/ConsentimentoModal'
 import api from '../services/api'
 import {
-  assinaturaService, CICLOS, isCheckoutUrlConfiavel, motivoErroAssinatura,
+  assinaturaService, CICLOS, isCheckoutUrlConfiavel, mensagemLimite, motivoErroAssinatura,
 } from '../services/assinaturaService'
 
 const FEATURES_FREE = [
@@ -129,6 +129,13 @@ function BotoesAssinatura({ isPremium, ofertas }) {
       montadoRef.current = false
     }
   }, [])
+  // Voltar do Mercado Pago pelo bfcache devolve a página como saiu, com `iniciando` setado:
+  // sem isto os botões ficam desabilitados e girando até recarregar.
+  useEffect(() => {
+    const aoVoltar = (e) => { if (e.persisted) setIniciando(null) }
+    window.addEventListener('pageshow', aoVoltar)
+    return () => window.removeEventListener('pageshow', aoVoltar)
+  }, [])
 
   // `jaAceitou`: segunda tentativa, logo depois do aceite. Outro 409 TERMOS_PENDENTES
   // nela vira mensagem de erro em vez de reabrir o modal (sem laço).
@@ -158,7 +165,9 @@ function BotoesAssinatura({ isPremium, ofertas }) {
           // Sem a versão vigente não há o que aceitar: cai na mensagem de erro abaixo.
         }
       }
-      setErro(MENSAGEM_ERRO_ASSINATURA[motivo] ?? MENSAGEM_ERRO_ASSINATURA.erro)
+      setErro(motivo === 'limite'
+        ? mensagemLimite(error, MENSAGEM_ERRO_ASSINATURA.limite)
+        : (MENSAGEM_ERRO_ASSINATURA[motivo] ?? MENSAGEM_ERRO_ASSINATURA.erro))
       setIniciando(null)
     }
   }
@@ -244,7 +253,7 @@ function BotoesAssinatura({ isPremium, ofertas }) {
 }
 
 const PlanoPage = () => {
-  const { plano, isPremium, loading } = usePlano()
+  const { plano, isPremium, loading, erro: erroPlano, recarregar } = usePlano()
   const pagamentos = usePagamentosHabilitados()
   const liberado = pagamentos === true
   const [ofertas, setOfertas] = useState(undefined)
@@ -378,10 +387,22 @@ const PlanoPage = () => {
                 </ListItem>
               ))}
             </List>
-            {pagamentos === null && (
+            {/* Sem saber o plano (carregando ou /plano/status falhou) não há botão de checkout:
+                um assinante Premium veria "Assinar". */}
+            {(pagamentos === null || (liberado && loading)) && (
               <Skeleton variant="rounded" height={44} sx={{ mt: 3, borderRadius: '10px' }} aria-label="Carregando planos" />
             )}
-            {liberado && <BotoesAssinatura isPremium={isPremium} ofertas={ofertas} />}
+            {liberado && !loading && erroPlano && (
+              <Alert
+                severity="warning"
+                role="alert"
+                sx={{ mt: 3 }}
+                action={<Button color="inherit" size="small" onClick={recarregar}>Tentar de novo</Button>}
+              >
+                Não foi possível confirmar seu plano agora.
+              </Alert>
+            )}
+            {liberado && !loading && !erroPlano && <BotoesAssinatura isPremium={isPremium} ofertas={ofertas} />}
             {pagamentos === false && (
               <Button
                 variant="contained"

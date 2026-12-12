@@ -12,7 +12,7 @@ import { assinaturaService, STATUS } from '../services/assinaturaService'
 // back_url do backend: https://www.pondero.com.br/plano/retorno (fortunai#66), igual à rota do App.
 
 export const INTERVALO_CONSULTA_MS = 5000
-export const MAX_CONSULTAS_AUTOMATICAS = 6
+export const MAX_CONSULTAS_AUTOMATICAS = 12
 
 const fase = (assinatura) => {
   if (assinatura?.status === STATUS.ATIVA) return 'aprovado'
