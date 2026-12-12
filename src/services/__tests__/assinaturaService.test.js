@@ -1,7 +1,8 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import api from '../api'
 import {
-  assinaturaService, CICLOS, isCheckoutUrlConfiavel, mensagemLimite, motivoErroAssinatura,
+  assinaturaService, CICLOS, codigoErro, esperaCheckoutEmAndamento, isCheckoutUrlConfiavel,
+  mensagemLimite, motivoErroAssinatura,
 } from '../assinaturaService'
 
 vi.mock('../api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
@@ -36,8 +37,14 @@ describe('motivoErroAssinatura', () => {
     expect(motivoErroAssinatura(erroHttp(503, { erro: 'PAGAMENTOS_DESABILITADOS' }))).toBe('desabilitado')
   })
 
-  it('só lê o código no campo `erro` (contrato do fortunai#66)', () => {
-    expect(motivoErroAssinatura(erroHttp(503, { codigo: 'PAGAMENTOS_DESABILITADOS' }))).toBe('erro')
+  // Contrato T-105 (fortunai#81): `codigo` é o campo do código; `erro` fica como fallback
+  // para o backend da main, que ainda não manda `codigo`.
+  it('lê o código em `codigo` mesmo sem `erro` (contrato T-105)', () => {
+    expect(motivoErroAssinatura(erroHttp(503, { codigo: 'PAGAMENTOS_DESABILITADOS' }))).toBe('desabilitado')
+  })
+
+  it('`codigo` tem precedência sobre `erro`', () => {
+    expect(motivoErroAssinatura(erroHttp(409, { codigo: 'TERMOS_PENDENTES', erro: 'Conflito' }))).toBe('termos-pendentes')
   })
 
   it('502 é o gateway do Mercado Pago fora do ar', () => {
@@ -59,11 +66,70 @@ describe('motivoErroAssinatura', () => {
   describe('regressão: todo 409 virava "assinatura em vigor"', () => {
     it.each([
       [{ erro: 'ASSINATURA_VIGENTE' }, 'conflito'],
-      [{ erro: 'Conflito' }, 'erro'],
-      [undefined, 'erro'],
+      [{ codigo: 'ASSINATURA_VIGENTE', erro: 'ASSINATURA_VIGENTE' }, 'conflito'],
+      // Conflito de versão (lock otimista) não tem `codigo`: a tela relê o estado.
+      [{ erro: 'Conflito' }, 'conflito-versao'],
+      [undefined, 'conflito-versao'],
     ])('409 %j vira %s', (data, esperado) => {
       expect(motivoErroAssinatura(erroHttp(409, data))).toBe(esperado)
     })
+  })
+
+  describe('códigos do contrato T-105 (fortunai#81)', () => {
+    it.each([
+      [409, { codigo: 'CHECKOUT_EM_ANDAMENTO', erro: 'CHECKOUT_EM_ANDAMENTO' }, 'checkout-em-andamento'],
+      [409, { codigo: 'CHECKOUT_SUBSTITUIDO', erro: 'CHECKOUT_SUBSTITUIDO' }, 'checkout-substituido'],
+      [409, { codigo: 'REEMBOLSO_INDISPONIVEL', erro: 'REEMBOLSO_INDISPONIVEL' }, 'reembolso-indisponivel'],
+      [404, { codigo: 'ASSINATURA_NAO_ENCONTRADA', erro: 'ASSINATURA_NAO_ENCONTRADA' }, 'sem-assinatura'],
+      [502, { codigo: 'GATEWAY_INDISPONIVEL', erro: 'GATEWAY_INDISPONIVEL' }, 'gateway'],
+      [502, { codigo: 'ASSINATURA_NAO_CANCELADA', erro: 'ASSINATURA_NAO_CANCELADA' }, 'gateway'],
+      [429, { codigo: 'RATE_LIMIT', erro: 'RATE_LIMIT' }, 'limite'],
+    ])('%i %j vira %s', (status, data, esperado) => {
+      expect(motivoErroAssinatura(erroHttp(status, data))).toBe(esperado)
+    })
+  })
+})
+
+describe('codigoErro', () => {
+  it.each([
+    [{ codigo: 'CHECKOUT_SUBSTITUIDO', erro: 'CHECKOUT_SUBSTITUIDO' }, 'CHECKOUT_SUBSTITUIDO'],
+    [{ codigo: 'TERMOS_PENDENTES', erro: 'outro' }, 'TERMOS_PENDENTES'],
+    [{ erro: 'Conflito' }, 'Conflito'],
+    [{}, undefined],
+    [undefined, undefined],
+  ])('%j → %s', (data, esperado) => {
+    expect(codigoErro(erroHttp(409, data))).toBe(esperado)
+  })
+
+  it('erro sem resposta não tem código', () => {
+    expect(codigoErro(new Error('Network Error'))).toBe(undefined)
+  })
+})
+
+describe('esperaCheckoutEmAndamento', () => {
+  const erro409 = (retryAfter) => Object.assign(new Error('http'), {
+    response: {
+      status: 409,
+      data: { codigo: 'CHECKOUT_EM_ANDAMENTO' },
+      headers: retryAfter === undefined ? {} : { 'retry-after': retryAfter },
+    },
+  })
+
+  it.each([
+    ['3', 3000],
+    ['5', 5000],
+    [2, 2000],
+    // Piso de 1 s: um "0" não pode virar POST em rajada.
+    ['0', 1000],
+    // Sem header legível, 3 s (o valor fixo do backend).
+    [undefined, 3000],
+    ['', 3000],
+    ['abc', 3000],
+    ['1.5', 3000],
+    ['-5', 3000],
+    ['Wed, 21 Oct 2026 07:28:00 GMT', 3000],
+  ])('retry-after %s → %i ms', (valor, esperado) => {
+    expect(esperaCheckoutEmAndamento(erro409(valor))).toBe(esperado)
   })
 })
 
@@ -119,6 +185,14 @@ describe('assinaturaService', () => {
     expect(api.post).toHaveBeenCalledWith('/plano/assinatura', { ciclo: 'ANUAL' })
   })
 
+  // T-105: 200 é o checkout pendente reaproveitado; 201, o criado agora. Os dois valem.
+  it('iniciar aceita 200 (checkout reaproveitado) e devolve o corpo', async () => {
+    api.post.mockResolvedValue({ status: 200, data: { assinaturaId: 7, checkoutUrl: 'https://www.mercadopago.com.br/y' } })
+    await expect(assinaturaService.iniciar(CICLOS.MENSAL))
+      .resolves.toEqual({ assinaturaId: 7, checkoutUrl: 'https://www.mercadopago.com.br/y' })
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
   it('status devolve null quando o backend responde 404', async () => {
     api.get.mockRejectedValue(erroHttp(404))
     await expect(assinaturaService.status()).resolves.toBeNull()
@@ -139,5 +213,11 @@ describe('assinaturaService', () => {
     api.post.mockResolvedValue({ data: {} })
     await assinaturaService.cancelar(true)
     expect(api.post).toHaveBeenCalledWith('/plano/assinatura/cancelar', { solicitarReembolso: true })
+  })
+
+  it('cancelar(false) envia solicitarReembolso: false (desistir do PENDENTE)', async () => {
+    api.post.mockResolvedValue({ data: {} })
+    await assinaturaService.cancelar(false)
+    expect(api.post).toHaveBeenCalledWith('/plano/assinatura/cancelar', { solicitarReembolso: false })
   })
 })

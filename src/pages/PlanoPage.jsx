@@ -15,8 +15,8 @@ import { formatBRL } from '../components/ui'
 import ConsentimentoModal from '../components/ConsentimentoModal'
 import api from '../services/api'
 import {
-  assinaturaService, CICLOS, isCheckoutUrlConfiavel, MENSAGEM_LIMITE, mensagemLimite,
-  motivoErroAssinatura,
+  assinaturaService, CICLOS, esperaCheckoutEmAndamento, isCheckoutUrlConfiavel, MENSAGEM_LIMITE,
+  mensagemLimite, motivoErroAssinatura,
 } from '../services/assinaturaService'
 
 const FEATURES_FREE = [
@@ -71,8 +71,14 @@ const MENSAGEM_ERRO_ASSINATURA = {
   conflito: 'Você já tem uma assinatura em vigor. Veja os detalhes em Configurações > Conta.',
   'termos-pendentes': 'Não foi possível confirmar o aceite dos termos. Tente novamente.',
   limite: MENSAGEM_LIMITE,
+  'checkout-em-andamento': 'O pagamento ainda está sendo preparado. Tente de novo em alguns instantes.',
+  'checkout-substituido': 'O pagamento anterior foi encerrado. Escolha o plano e comece de novo.',
   erro: 'Não foi possível abrir o pagamento agora. Tente novamente.',
 }
+
+// 409 CHECKOUT_EM_ANDAMENTO (fortunai#81): repetições automáticas do POST antes de desistir.
+// O POST conta no limite de 5 por hora do backend, por isso o teto é baixo.
+const MAX_REPETICOES_CHECKOUT = 3
 
 const estiloBotao = { borderRadius: '10px', textTransform: 'none', fontWeight: 700, py: 1.2 }
 
@@ -108,7 +114,7 @@ const lerVersoesVigentes = async () => {
  * Botões de checkout: pedem o link ao backend e saem para o Mercado Pago.
  * `ofertas`: undefined carregando, null quando a consulta falhou, ou a resposta do backend.
  */
-function BotoesAssinatura({ isPremium, ofertas }) {
+function BotoesAssinatura({ isPremium, ofertas, recarregar }) {
   const [iniciando, setIniciando] = useState(null)
   const [erro, setErro] = useState('')
   // Aceite dos termos pedido pelo checkout: { ciclo, versaoTermos, versaoPrivacidade } ou null.
@@ -123,24 +129,36 @@ function BotoesAssinatura({ isPremium, ofertas }) {
   // Tela desmontada ("voltar" do navegador no meio do aceite ou do pedido de checkout): o que
   // chegar depois não abre o Mercado Pago nem cria assinatura pendente.
   const montadoRef = useRef(true)
+  // Espera do Retry-After antes de repetir o POST (409 CHECKOUT_EM_ANDAMENTO).
+  const esperaRef = useRef(null)
+  const cancelarEspera = () => {
+    clearTimeout(esperaRef.current)
+    esperaRef.current = null
+  }
   useEffect(() => {
     montadoRef.current = true
     return () => {
       aceiteRef.current = null
       montadoRef.current = false
+      cancelarEspera()
     }
   }, [])
   // Voltar do Mercado Pago pelo bfcache devolve a página como saiu, com `iniciando` setado:
   // sem isto os botões ficam desabilitados e girando até recarregar.
   useEffect(() => {
-    const aoVoltar = (e) => { if (e.persisted) setIniciando(null) }
+    const aoVoltar = (e) => {
+      if (!e.persisted) return
+      cancelarEspera()
+      setIniciando(null)
+    }
     window.addEventListener('pageshow', aoVoltar)
     return () => window.removeEventListener('pageshow', aoVoltar)
   }, [])
 
   // `jaAceitou`: segunda tentativa, logo depois do aceite. Outro 409 TERMOS_PENDENTES
   // nela vira mensagem de erro em vez de reabrir o modal (sem laço).
-  const assinar = async (ciclo, jaAceitou = false) => {
+  // `repeticao`: quantas vezes o POST já foi repetido por 409 CHECKOUT_EM_ANDAMENTO.
+  const assinar = async (ciclo, jaAceitou = false, repeticao = 0) => {
     setErro('')
     setIniciando(ciclo)
     try {
@@ -165,6 +183,19 @@ function BotoesAssinatura({ isPremium, ofertas }) {
         } catch {
           // Sem a versão vigente não há o que aceitar: cai na mensagem de erro abaixo.
         }
+      }
+      if (motivo === 'checkout-em-andamento' && repeticao < MAX_REPETICOES_CHECKOUT) {
+        // Outro pedido do mesmo usuário está criando o checkout: sem erro na tela, os botões
+        // seguem presos e girando, e o POST se repete depois do Retry-After.
+        esperaRef.current = setTimeout(() => {
+          esperaRef.current = null
+          if (montadoRef.current) assinar(ciclo, jaAceitou, repeticao + 1)
+        }, esperaCheckoutEmAndamento(error))
+        return
+      }
+      if (motivo === 'checkout-substituido' || motivo === 'conflito-versao') {
+        // O estado mudou no backend: relê o plano. Falha na releitura não muda a mensagem.
+        Promise.resolve().then(() => recarregar?.()).catch(() => {})
       }
       setErro(motivo === 'limite'
         ? mensagemLimite(error, MENSAGEM_ERRO_ASSINATURA.limite)
@@ -430,7 +461,7 @@ const PlanoPage = () => {
                 Não foi possível confirmar seu plano agora.
               </Alert>
             )}
-            {liberado && !loading && !erroPlano && <BotoesAssinatura isPremium={isPremium} ofertas={ofertas} />}
+            {liberado && !loading && !erroPlano && <BotoesAssinatura isPremium={isPremium} ofertas={ofertas} recarregar={recarregar} />}
             {pagamentos === false && (
               <Button
                 variant="contained"

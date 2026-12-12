@@ -5,6 +5,7 @@ import {
 } from '@mui/material'
 import GavelIcon from '@mui/icons-material/Gavel'
 import api from '../services/api'
+import { codigoErro } from '../services/assinaturaService'
 import { alpha } from '@mui/material/styles'
 
 const VERSAO_TERMOS = '1.0'
@@ -51,7 +52,7 @@ const ConsentimentoConteudo = ({
       })
       onAceitar?.()
     } catch (error) {
-      if (error?.response?.status === 400 && error.response.data?.erro === 'VERSAO_CONSENTIMENTO_INVALIDA') {
+      if (error?.response?.status === 400 && codigoErro(error) === 'VERSAO_CONSENTIMENTO_INVALIDA') {
         // A versão mostrada deixou de ser a vigente: o aceite marcado valia para o texto antigo.
         setAceito(false)
         if (!onVersaoInvalida) {

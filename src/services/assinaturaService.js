@@ -45,23 +45,55 @@ export const isCheckoutUrlConfiavel = (url) => {
   }
 }
 
+/** Código do 409 do checkout quando o primeiro clique ainda está criando o checkout (T-105). */
+export const CODIGO_CHECKOUT_EM_ANDAMENTO = 'CHECKOUT_EM_ANDAMENTO'
+
+/** Código do 409 do checkout encerrado por outra ação enquanto o Mercado Pago respondia (T-105). */
+export const CODIGO_CHECKOUT_SUBSTITUIDO = 'CHECKOUT_SUBSTITUIDO'
+
+/**
+ * Código de negócio do erro. O T-105 (fortunai#81) manda `codigo`; o backend anterior
+ * só mandava `erro` (com o mesmo valor). O 409 de conflito de versão traz `erro: "Conflito"`.
+ */
+export const codigoErro = (error) => error?.response?.data?.codigo ?? error?.response?.data?.erro
+
 /**
  * Classifica um erro dos endpoints de assinatura em um motivo que a tela sabe mostrar.
- * Erros do backend vêm como `{ timestamp, status, erro }`.
- * @returns {'desabilitado'|'gateway'|'reembolso-indisponivel'|'termos-pendentes'|'conflito'|'limite'|'sem-assinatura'|'erro'}
+ * Erros do backend vêm como `{ timestamp, status, erro, codigo }`.
+ * @returns {'desabilitado'|'gateway'|'reembolso-indisponivel'|'termos-pendentes'|'conflito'|'checkout-em-andamento'|'checkout-substituido'|'conflito-versao'|'limite'|'sem-assinatura'|'erro'}
  */
 export const motivoErroAssinatura = (error) => {
   const status = error?.response?.status
-  const codigo = error?.response?.data?.erro
+  const codigo = codigoErro(error)
   if (status === 503 && codigo === CODIGO_PAGAMENTOS_DESABILITADOS) return 'desabilitado'
   if (status === 502) return 'gateway'
-  if (status === 409 && codigo === CODIGO_REEMBOLSO_INDISPONIVEL) return 'reembolso-indisponivel'
-  if (status === 409 && codigo === CODIGO_TERMOS_PENDENTES) return 'termos-pendentes'
-  // 409 sem esse código é conflito de versão (lock otimista), não "já tem assinatura".
-  if (status === 409 && codigo === CODIGO_ASSINATURA_VIGENTE) return 'conflito'
+  if (status === 409) {
+    if (codigo === CODIGO_REEMBOLSO_INDISPONIVEL) return 'reembolso-indisponivel'
+    if (codigo === CODIGO_TERMOS_PENDENTES) return 'termos-pendentes'
+    if (codigo === CODIGO_ASSINATURA_VIGENTE) return 'conflito'
+    if (codigo === CODIGO_CHECKOUT_EM_ANDAMENTO) return 'checkout-em-andamento'
+    if (codigo === CODIGO_CHECKOUT_SUBSTITUIDO) return 'checkout-substituido'
+    // Sem código conhecido é o conflito de versão (lock otimista): a tela relê o estado.
+    return 'conflito-versao'
+  }
   if (status === 429) return 'limite'
   if (status === 404) return 'sem-assinatura'
   return 'erro'
+}
+
+/** `retry-after` em segundos inteiros, ou null (ausente, data HTTP ou não exposto pelo CORS). */
+const segundosRetryAfter = (error) => {
+  const bruto = String(error?.response?.headers?.['retry-after'] ?? '')
+  return /^\d+$/.test(bruto) ? Number(bruto) : null
+}
+
+/**
+ * Espera antes de repetir o POST depois do 409 CHECKOUT_EM_ANDAMENTO: o `retry-after`
+ * (piso de 1 s), ou 3 s quando ele falta ou não é legível.
+ */
+export const esperaCheckoutEmAndamento = (error) => {
+  const segundos = segundosRetryAfter(error)
+  return segundos === null ? 3000 : Math.max(segundos, 1) * 1000
 }
 
 /** Texto do 429 sem `retry-after` legível; o mesmo no checkout e no cancelamento. */
@@ -72,8 +104,7 @@ export const MENSAGEM_LIMITE = 'Muitas tentativas seguidas. Aguarde alguns minut
  * (ausente, data HTTP ou não exposto pelo CORS), devolve `padrao`.
  */
 export const mensagemLimite = (error, padrao) => {
-  const bruto = String(error?.response?.headers?.['retry-after'] ?? '')
-  const segundos = /^\d+$/.test(bruto) ? Number(bruto) : 0
+  const segundos = segundosRetryAfter(error) ?? 0
   if (segundos <= 0) return padrao
   const minutos = Math.ceil(segundos / 60)
   const espera = segundos < 60
@@ -98,8 +129,11 @@ export const assinaturaService = {
     api.get('/plano/assinatura/ofertas').then((r) => r.data),
 
   /**
-   * POST /plano/assinatura → 201 `{ assinaturaId, checkoutUrl }`.
+   * POST /plano/assinatura → 201 (checkout novo) ou 200 (PENDENTE reaproveitada),
+   * os dois com `{ assinaturaId, checkoutUrl }`.
    * 409 TERMOS_PENDENTES: falta o aceite da versão vigente dos termos; o gateway não é chamado.
+   * 409 CHECKOUT_EM_ANDAMENTO: repetir depois do `retry-after`.
+   * 409 CHECKOUT_SUBSTITUIDO: reler o status e começar de novo.
    */
   iniciar: (ciclo) =>
     api.post('/plano/assinatura', { ciclo }).then((r) => r.data),
@@ -122,7 +156,8 @@ export const assinaturaService = {
    * 200 com o mesmo DTO do GET. `true` é o arrependimento dos 7 dias (CDC art. 49):
    * o acesso termina na hora e o status vira REEMBOLSADA; se o estorno falhar no
    * Mercado Pago, ainda 200, com CANCELADA + `reembolsoEmProcessamento`.
-   * `false` mantém o acesso até `acessoAte`.
+   * `false` mantém o acesso até `acessoAte`. Numa PENDENTE (T-105) é desistir do
+   * pagamento: 200 com CANCELADA, sem reembolso (nada foi pago).
    * Erros: 404 (nada a cancelar), 409 REEMBOLSO_INDISPONIVEL (fora dos 7 dias),
    * 409 genérico (conflito de versão), 502 (Mercado Pago fora; nada mudou), 503.
    */

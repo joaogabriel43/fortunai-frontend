@@ -256,6 +256,18 @@ describe('ConsentimentoModal', () => {
       }
     })
 
+    it('contrato T-105 (fortunai#81): lê o código em `codigo` mesmo sem `erro`', async () => {
+      api.post.mockRejectedValueOnce(erroHttp(400, { status: 400, codigo: 'VERSAO_CONSENTIMENTO_INVALIDA' }))
+      const onVersaoInvalida = vi.fn(() => Promise.resolve())
+      render(<ConsentimentoModal open={true} onAceitar={onAceitar} onVersaoInvalida={onVersaoInvalida} />)
+
+      marcarEAceitar()
+
+      expect(await screen.findByText(MSG_VERSAO)).toBeInTheDocument()
+      expect(onVersaoInvalida).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('checkbox')).not.toBeChecked()
+    })
+
     it.each([
       ['400 de validação (chave error)', erroHttp(400, { status: 400, error: 'Validation Failed', fields: { versaoTermos: 'x' } })],
       ['500 com o mesmo código', erroHttp(500, { erro: 'VERSAO_CONSENTIMENTO_INVALIDA' })],

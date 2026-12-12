@@ -440,6 +440,154 @@ describe('PlanoPage: 409 TERMOS_PENDENTES no checkout (fortunai#71)', () => {
   })
 })
 
+describe('contrato T-105 (fortunai#81): 409 CHECKOUT_EM_ANDAMENTO repete o POST', () => {
+  const URL_MP = 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=abc'
+  const MENSAGEM_NEUTRA = 'O pagamento ainda está sendo preparado. Tente de novo em alguns instantes.'
+  const emAndamento = (retryAfter) => Object.assign(new Error('http'), {
+    response: {
+      status: 409,
+      data: { status: 409, erro: 'CHECKOUT_EM_ANDAMENTO', codigo: 'CHECKOUT_EM_ANDAMENTO' },
+      headers: retryAfter === undefined ? {} : { 'retry-after': retryAfter },
+    },
+  })
+  const avancar = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+  /** Clica com o relógio real; o primeiro POST só é recusado depois, já com o relógio falso. */
+  const primeiroPostRecusado = async (erro) => {
+    let rejeitar
+    assinaturaService.iniciar.mockReturnValueOnce(new Promise((_resolve, reject) => { rejeitar = reject }))
+    const utils = renderPage()
+    await userEvent.click(await botaoPronto(ANUAL))
+    vi.useFakeTimers()
+    await act(async () => { rejeitar(erro) })
+    return utils
+  }
+
+  afterEach(() => vi.useRealTimers())
+
+  it('espera o retry-after sem mostrar erro, com os botões presos e girando, e repete o POST', async () => {
+    assinaturaService.iniciar.mockResolvedValue({ assinaturaId: 1, checkoutUrl: URL_MP })
+    await primeiroPostRecusado(emAndamento('3'))
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: ANUAL })).toBeDisabled()
+    expect(screen.getByRole('button', { name: MENSAL })).toBeDisabled()
+    expect(screen.getByRole('progressbar')).toBeInTheDocument()
+
+    await avancar(2999)
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+    await avancar(1)
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+    expect(assinaturaService.iniciar).toHaveBeenNthCalledWith(2, 'ANUAL')
+    expect(assign).toHaveBeenCalledWith(URL_MP)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['5', 5000],
+    [undefined, 3000],
+    ['abc', 3000],
+    ['0', 1000],
+  ])('retry-after %j: repete depois de %i ms', async (retryAfter, ms) => {
+    assinaturaService.iniciar.mockResolvedValue({ assinaturaId: 1, checkoutUrl: URL_MP })
+    await primeiroPostRecusado(emAndamento(retryAfter))
+    await avancar(ms - 1)
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+    await avancar(1)
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+  })
+
+  it('no máximo 3 repetições automáticas; depois, mensagem neutra e botões de volta', async () => {
+    assinaturaService.iniciar.mockRejectedValue(emAndamento('3'))
+    await primeiroPostRecusado(emAndamento('3'))
+
+    await avancar(3000)
+    await avancar(3000)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await avancar(3000)
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(4)
+    expect(screen.getByRole('alert')).toHaveTextContent(MENSAGEM_NEUTRA)
+    expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
+    expect(screen.getByRole('button', { name: MENSAL })).toBeEnabled()
+
+    await avancar(60000)
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(4)
+    expect(assign).toHaveBeenCalledTimes(0)
+  })
+
+  it('voltar pelo bfcache durante a espera cancela a repetição e solta os botões', async () => {
+    assinaturaService.iniciar.mockResolvedValue({ assinaturaId: 1, checkoutUrl: URL_MP })
+    await primeiroPostRecusado(emAndamento('3'))
+    await act(async () => {
+      const evento = new Event('pageshow')
+      Object.defineProperty(evento, 'persisted', { value: true })
+      window.dispatchEvent(evento)
+    })
+    expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
+    await avancar(60000)
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+    expect(assign).toHaveBeenCalledTimes(0)
+  })
+
+  it('desmontar durante a espera cancela a repetição', async () => {
+    assinaturaService.iniciar.mockResolvedValue({ assinaturaId: 1, checkoutUrl: URL_MP })
+    const { unmount } = await primeiroPostRecusado(emAndamento('3'))
+    unmount()
+    await avancar(60000)
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+    expect(assign).toHaveBeenCalledTimes(0)
+  })
+})
+
+describe('contrato T-105 (fortunai#81): 409 que pedem reler o estado', () => {
+  const comRecarregar = (recarregar) => usePlano.mockReturnValue({
+    plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: false, recarregar,
+  })
+
+  it('CHECKOUT_SUBSTITUIDO: relê o plano e pede para começar de novo', async () => {
+    const recarregar = vi.fn().mockResolvedValue(undefined)
+    comRecarregar(recarregar)
+    assinaturaService.iniciar.mockRejectedValue(
+      erroHttp(409, { status: 409, erro: 'CHECKOUT_SUBSTITUIDO', codigo: 'CHECKOUT_SUBSTITUIDO' }),
+    )
+    renderPage()
+    await userEvent.click(await botaoPronto(ANUAL))
+    expect(await screen.findByRole('alert'))
+      .toHaveTextContent('O pagamento anterior foi encerrado. Escolha o plano e comece de novo.')
+    expect(recarregar).toHaveBeenCalledTimes(1)
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+    expect(assign).toHaveBeenCalledTimes(0)
+    expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
+  })
+
+  it.each([
+    ['resolve', () => Promise.resolve(undefined)],
+    ['rejeita', () => Promise.reject(new Error('rede'))],
+  ])('409 sem `codigo` (conflito de versão): relê o plano (recarga que %s) e mostra a mensagem genérica', async (_nome, recarga) => {
+    const recarregar = vi.fn(recarga)
+    comRecarregar(recarregar)
+    assinaturaService.iniciar.mockRejectedValue(
+      erroHttp(409, { status: 409, erro: 'Conflito', mensagem: 'A conta foi atualizada por outra operação. Recarregue e tente novamente.' }),
+    )
+    renderPage()
+    await userEvent.click(await botaoPronto(ANUAL))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível abrir o pagamento agora. Tente novamente.')
+    expect(recarregar).toHaveBeenCalledTimes(1)
+    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
+  })
+
+  it('ASSINATURA_VIGENTE com `codigo`: mantém a mensagem de assinatura em vigor', async () => {
+    assinaturaService.iniciar.mockRejectedValue(
+      erroHttp(409, { status: 409, erro: 'ASSINATURA_VIGENTE', codigo: 'ASSINATURA_VIGENTE' }),
+    )
+    renderPage()
+    await userEvent.click(await botaoPronto(ANUAL))
+    expect(await screen.findByRole('alert'))
+      .toHaveTextContent('Você já tem uma assinatura em vigor. Veja os detalhes em Configurações > Conta.')
+  })
+})
+
 describe('PlanoPage com pagamentos não liberados pelo backend', () => {
   it('volta ao upgrade por e-mail e nem consulta as ofertas', () => {
     usePagamentosHabilitados.mockReturnValue(false)

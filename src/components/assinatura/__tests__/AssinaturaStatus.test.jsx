@@ -222,4 +222,94 @@ describe('AssinaturaStatus', () => {
       expect(within(dialog).getByText('As cobranças param. Você mantém o Premium até 10 de dezembro de 2026.')).toBeInTheDocument()
     })
   })
+
+  describe('contrato T-105 (fortunai#81): datas com offset', () => {
+    it('Z perto da meia-noite mostra o dia de Brasília; -03:00 e sem offset seguem iguais', async () => {
+      assinaturaService.status.mockResolvedValue({
+        ...mensalAtiva,
+        // 02:30 UTC de 10/12 = 23:30 de 09/12 em Brasília.
+        proximaCobrancaEm: '2026-12-10T02:30:00Z',
+        acessoAte: '2026-12-09T23:59:59-03:00',
+      })
+      renderStatus()
+      expect(await screen.findByText('Premium mensal')).toBeInTheDocument()
+      expect(screen.getAllByText('09 de dezembro de 2026')).toHaveLength(2)
+      expect(screen.queryByText('10 de dezembro de 2026')).not.toBeInTheDocument()
+    })
+
+    it('LocalDateTime sem offset (backend atual) continua lido como dia de Brasília', async () => {
+      assinaturaService.status.mockResolvedValue({ ...mensalAtiva, acessoAte: '2026-12-10T23:30:00', proximaCobrancaEm: null })
+      renderStatus()
+      expect(await screen.findByText('10 de dezembro de 2026')).toBeInTheDocument()
+    })
+
+    it.each([
+      // 02:00 UTC de 14/11 = 23:00 de 13/11 em Brasília: prazo vencido (hoje é 14/11).
+      ['2026-11-14T02:00:00Z', 0],
+      ['2026-11-14T23:59:59-03:00', 1],
+    ])('reembolsoDisponivelAte %s oferece %i caixa de reembolso', async (prazo, caixas) => {
+      assinaturaService.status.mockResolvedValue({ ...mensalAtiva, reembolsoDisponivelAte: prazo })
+      renderStatus()
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancelar assinatura' }))
+      expect(screen.queryAllByRole('checkbox')).toHaveLength(caixas)
+    })
+  })
+
+  describe('contrato T-105 (fortunai#81): desistir de assinatura PENDENTE', () => {
+    const pendente = {
+      status: 'PENDENTE',
+      ciclo: 'MENSAL',
+      acessoAte: null,
+      proximaCobrancaEm: null,
+      reembolsoDisponivelAte: null,
+      cancelavel: false,
+    }
+
+    it('oferece desistir pelo status, sem texto de reembolso, envia false e relê o status', async () => {
+      const onSuccess = vi.fn()
+      assinaturaService.status
+        .mockResolvedValueOnce(pendente)
+        .mockResolvedValueOnce({ ...pendente, status: 'CANCELADA' })
+      assinaturaService.cancelar.mockResolvedValue({ ...pendente, status: 'CANCELADA' })
+      renderStatus(onSuccess)
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Desistir do pagamento pendente' }))
+      expect(screen.queryByRole('button', { name: 'Cancelar assinatura' })).not.toBeInTheDocument()
+      const dialog = screen.getByRole('dialog')
+      expect(within(dialog).getByText('Desistir do pagamento pendente?')).toBeInTheDocument()
+      expect(within(dialog).getByText('O link de pagamento deixa de valer. Você pode assinar de novo quando quiser.'))
+        .toBeInTheDocument()
+      expect(within(dialog).queryByText(/reembolso/i)).not.toBeInTheDocument()
+      expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar desistência' }))
+      await waitFor(() => expect(assinaturaService.cancelar).toHaveBeenCalledWith(false))
+      expect(onSuccess).toHaveBeenCalledWith('Pagamento pendente cancelado.')
+      expect(await screen.findByText('Cancelada')).toBeInTheDocument()
+      expect(assinaturaService.status).toHaveBeenCalledTimes(2)
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('assinatura ATIVA não mostra a opção de desistir', async () => {
+      assinaturaService.status.mockResolvedValue(mensalAtiva)
+      renderStatus()
+      expect(await screen.findByRole('button', { name: 'Cancelar assinatura' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Desistir do pagamento pendente' })).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['PENDENTE', pendente, 'Desistir do pagamento pendente', 'Confirmar desistência'],
+      ['ATIVA', mensalAtiva, 'Cancelar assinatura', 'Confirmar cancelamento'],
+    ])('409 Conflito sem codigo (%s): relê o status e mostra a mensagem genérica', async (_, fixture, abrir, confirmar) => {
+      assinaturaService.status.mockResolvedValue(fixture)
+      assinaturaService.cancelar.mockRejectedValue(Object.assign(new Error('http'), {
+        response: { status: 409, data: { erro: 'Conflito', mensagem: 'A conta foi atualizada por outra operação.' } },
+      }))
+      renderStatus()
+      await userEvent.click(await screen.findByRole('button', { name: abrir }))
+      await userEvent.click(screen.getByRole('button', { name: confirmar }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível cancelar agora. Tente novamente.')
+      await waitFor(() => expect(assinaturaService.status).toHaveBeenCalledTimes(2))
+    })
+  })
 })
