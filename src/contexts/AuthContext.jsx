@@ -41,7 +41,9 @@ export function AuthProvider({ children }) {
             setToken(existingToken);
             api.get('/auth/me')
                 .then(response => {
-                    setUser(response.data);
+                    // A sessão pode ter caído enquanto o /auth/me voava (ex.: 204 do
+                    // RedefinirSenha): sem token no storage, não ressuscita o usuário.
+                    if (getStoredToken()) setUser(response.data);
                 })
                 .catch(() => {
                     localStorage.removeItem('authToken');
@@ -93,11 +95,6 @@ export function AuthProvider({ children }) {
         return data;
     }, [navigate, authLogout]);
 
-    // F-01: assíncrono de propósito. A sessão em memória cai imediatamente, mas
-    // só navegamos para /login depois que o Cache Storage do usuário anterior
-    // foi destruído — antes, a limpeza era uma promise solta e a próxima conta
-    // podia logar com o cache da anterior ainda de pé. `authLogout` nunca
-    // rejeita e tem teto de tempo próprio, então isto não trava a UI.
     // Derruba só a sessão em memória, sem navegar. Usado também pelo
     // RedefinirSenha: no 204 o backend já revogou as sessões e a tela de
     // sucesso precisa continuar de pé até o redirecionamento.
@@ -107,6 +104,11 @@ export function AuthProvider({ children }) {
         try { delete api.defaults.headers.common['Authorization']; } catch (_) {}
     }, []);
 
+    // F-01: assíncrono de propósito. A sessão em memória cai imediatamente, mas
+    // só navegamos para /login depois que o Cache Storage do usuário anterior
+    // foi destruído — antes, a limpeza era uma promise solta e a próxima conta
+    // podia logar com o cache da anterior ainda de pé. `authLogout` nunca
+    // rejeita e tem teto de tempo próprio, então isto não trava a UI.
     const logout = useCallback(async () => {
         encerrarSessaoLocal();
         await authLogout();

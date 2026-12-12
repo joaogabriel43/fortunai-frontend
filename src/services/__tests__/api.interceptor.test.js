@@ -125,6 +125,29 @@ describe('api interceptor — sessão expirada (403 do entry point do Spring)', 
   });
 
   describe('recuperação de senha (/auth/senha/*)', () => {
+    describe('regressão: Bearer herdado do header padrão vaza na recuperação', () => {
+      afterEach(() => {
+        delete api.defaults.headers.common.Authorization;
+      });
+
+      it.each(['/auth/senha/esqueci', '/auth/senha/redefinir'])(
+        '%s → sem Authorization mesmo com o header padrão gravado pelo login',
+        async (url) => {
+          api.defaults.headers.common.Authorization = 'Bearer velho';
+          let headers;
+          usarAdapter((config) => {
+            headers = config.headers;
+            return Promise.resolve(resposta(config, 204));
+          });
+
+          await api.post(url, {});
+
+          expect(chamadas).toEqual([{ url, authorization: undefined }]);
+          expect(headers.has('Authorization')).toBe(false);
+        }
+      );
+    });
+
     it.each([
       ['/auth/senha/esqueci', 401],
       ['/auth/senha/esqueci', 403],

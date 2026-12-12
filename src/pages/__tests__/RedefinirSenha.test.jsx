@@ -367,8 +367,28 @@ describe('regressão: 204 encerra também a sessão em memória', () => {
     expect(contexto.user).toBe(null);
     expect(contexto.token).toBe(null);
     expect(contexto.isAuthenticated).toBe(false);
+    expect(localStorage.getItem('authToken')).toBeNull();
+    expect(localStorage.getItem('refreshToken')).toBeNull();
     expect(screen.getByTestId('usuario').textContent).toBe('');
     expect(screen.queryByTestId('rota-atual')).toBe(null);
+  });
+
+  it('/auth/me da montagem que responde depois do 204 não ressuscita o usuário', async () => {
+    let responderMe;
+    api.get.mockReturnValue(new Promise((resolve) => { responderMe = resolve; }));
+    api.post.mockResolvedValue({ status: 204 });
+    renderPagina(`/redefinir-senha#token=${TOKEN}`, <Sonda />);
+
+    preencher('novaSenha1');
+    enviar();
+    await screen.findByText(/senha redefinida com sucesso/i);
+    expect(contexto.token).toBe(null);
+
+    await act(async () => { responderMe({ data: { id: 'user-123' } }); });
+
+    expect(contexto.user).toBe(null);
+    expect(contexto.token).toBe(null);
+    expect(screen.getByTestId('usuario').textContent).toBe('');
   });
 
   it('falha → a sessão em memória fica como estava', async () => {
