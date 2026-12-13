@@ -1,0 +1,235 @@
+import React, { useCallback, useEffect, useState } from 'react'
+import {
+  Alert, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions,
+  DialogContent, DialogTitle, FormControlLabel, Skeleton, Typography,
+} from '@mui/material'
+import { Link as RouterLink } from 'react-router-dom'
+import {
+  assinaturaService, CICLOS, MENSAGEM_LIMITE, mensagemLimite, motivoErroAssinatura, STATUS,
+} from '../../services/assinaturaService'
+import { formatarDataLocal, hojeLocal } from '../../utils/dateUtils'
+
+const ROTULO_STATUS = {
+  [STATUS.PENDENTE]: { texto: 'Aguardando pagamento', cor: 'warning' },
+  [STATUS.ATIVA]: { texto: 'Ativa', cor: 'success' },
+  [STATUS.EM_ATRASO]: { texto: 'Pagamento em atraso', cor: 'warning' },
+  [STATUS.CANCELADA]: { texto: 'Cancelada', cor: 'default' },
+  [STATUS.EXPIRADA]: { texto: 'Expirada', cor: 'default' },
+  [STATUS.REEMBOLSADA]: { texto: 'Reembolsada', cor: 'default' },
+}
+
+const DIA_BRASILIA = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+})
+const COM_FUSO = /T.*(Z|[+-]\d{2}:?\d{2})$/i
+
+// Dia em Brasília (YYYY-MM-DD). Com offset (T-105, fortunai#81) converte o instante;
+// sem offset (LocalDateTime do backend antigo, já em Brasília) os 10 primeiros caracteres bastam.
+const dia = (valor) => {
+  if (!valor) return null
+  const texto = String(valor)
+  const instante = COM_FUSO.test(texto) ? Date.parse(texto) : NaN
+  return Number.isNaN(instante) ? texto.slice(0, 10) : DIA_BRASILIA.format(instante)
+}
+const formatar = (valor) => formatarDataLocal(dia(valor), { day: '2-digit', month: 'long', year: 'numeric' })
+
+const MENSAGEM_ERRO_CANCELAR = {
+  gateway: 'O Mercado Pago não respondeu. Tente de novo em instantes; nada foi alterado.',
+  desabilitado: 'O cancelamento está indisponível no momento. Tente mais tarde.',
+  limite: MENSAGEM_LIMITE,
+  erro: 'Não foi possível cancelar agora. Tente novamente.',
+}
+
+/** Mensagem do 200: REEMBOLSADA = estorno feito; reembolsoEmProcessamento = estorno pendente no gateway. */
+const mensagemCancelada = (assinatura) => {
+  if (assinatura?.status === STATUS.REEMBOLSADA) return 'Assinatura cancelada e reembolso concluído.'
+  if (assinatura?.reembolsoEmProcessamento) return 'Assinatura cancelada. Reembolso em processamento.'
+  return 'Assinatura cancelada.'
+}
+
+function Linha({ rotulo, valor }) {
+  return (
+    <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: '16px', py: '8px' }}>
+      <Typography variant="body2" color="text.secondary">{rotulo}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 600, textAlign: 'right' }}>{valor}</Typography>
+    </Box>
+  )
+}
+
+/** Corpo da seção "Assinatura" de Configurações > Conta (ADR-073, Fase C). */
+export default function AssinaturaStatus({ onSuccess }) {
+  const [assinatura, setAssinatura] = useState(undefined)
+  const [erro, setErro] = useState(false)
+  const [dialogAberto, setDialogAberto] = useState(false)
+  const [reembolso, setReembolso] = useState(false)
+  const [cancelando, setCancelando] = useState(false)
+  const [erroCancelar, setErroCancelar] = useState(null)
+  // 409 REEMBOLSO_INDISPONIVEL: o prazo venceu entre abrir a tela e confirmar.
+  const [reembolsoIndisponivel, setReembolsoIndisponivel] = useState(false)
+
+  const carregar = useCallback(async () => {
+    setErro(false)
+    try {
+      setAssinatura(await assinaturaService.status())
+    } catch {
+      setErro(true)
+    }
+  }, [])
+
+  useEffect(() => { carregar() }, [carregar])
+
+  if (erro) {
+    return (
+      <Alert severity="error" action={<Button color="inherit" size="small" onClick={carregar}>Tentar de novo</Button>}>
+        Não foi possível carregar sua assinatura.
+      </Alert>
+    )
+  }
+
+  if (assinatura === undefined) {
+    return <Skeleton variant="rounded" height={96} aria-label="Carregando assinatura" />
+  }
+
+  if (!assinatura) {
+    return (
+      <Box>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: '16px' }}>
+          Você está no plano Gratuito. Assine o Premium para liberar todos os recursos.
+        </Typography>
+        <Button variant="contained" component={RouterLink} to="/plano" sx={{ textTransform: 'none' }}>
+          Ver planos
+        </Button>
+      </Box>
+    )
+  }
+
+  const { status, ciclo, acessoAte, proximaCobrancaEm, reembolsoDisponivelAte, cancelavel } = assinatura
+  const rotulo = ROTULO_STATUS[status] ?? { texto: status, cor: 'default' }
+  const podeReembolsar = !reembolsoIndisponivel
+    && Boolean(dia(reembolsoDisponivelAte)) && dia(reembolsoDisponivelAte) >= hojeLocal()
+  const mensal = ciclo === CICLOS.MENSAL
+  // T-105: PENDENTE aceita o POST /cancelar, mas `cancelavel` continua false; decide pelo status.
+  const pendente = status === STATUS.PENDENTE
+
+  const abrirDialog = () => {
+    setReembolso(false)
+    setErroCancelar(null)
+    setReembolsoIndisponivel(false)
+    setDialogAberto(true)
+  }
+
+  const confirmarCancelamento = async () => {
+    setCancelando(true)
+    setErroCancelar(null)
+    try {
+      const atualizada = await assinaturaService.cancelar(!pendente && podeReembolsar && reembolso)
+      setDialogAberto(false)
+      // Pagamento aprovado entre abrir o diálogo e confirmar: o backend cancela a ATIVA e
+      // devolve `acessoAte`; a mensagem segue o que de fato aconteceu.
+      onSuccess?.(pendente && !atualizada?.acessoAte ? 'Pagamento pendente cancelado.' : mensagemCancelada(atualizada))
+      // O 200 traz o mesmo DTO do GET; sem corpo, relê. Na PENDENTE relê sempre: o
+      // pagamento pode ter sido aprovado antes do cancelamento chegar (contrato 3.4).
+      if (atualizada?.status && !pendente) setAssinatura(atualizada)
+      else await carregar()
+    } catch (error) {
+      const motivo = motivoErroAssinatura(error)
+      if (motivo === 'sem-assinatura') {
+        setDialogAberto(false)
+        onSuccess?.('Não há assinatura para cancelar.')
+        await carregar()
+      } else if (motivo === 'reembolso-indisponivel') {
+        setReembolso(false)
+        setReembolsoIndisponivel(true)
+        setErroCancelar('O prazo de 7 dias para reembolso terminou. Você ainda pode cancelar sem reembolso.')
+      } else if (motivo === 'limite') {
+        setErroCancelar(mensagemLimite(error, MENSAGEM_ERRO_CANCELAR.limite))
+      } else if (motivo === 'conflito-versao') {
+        // 409 sem `codigo` (lock otimista): a assinatura mudou; relê e deixa tentar de novo.
+        setErroCancelar(MENSAGEM_ERRO_CANCELAR.erro)
+        carregar()
+      } else {
+        setErroCancelar(MENSAGEM_ERRO_CANCELAR[motivo] ?? MENSAGEM_ERRO_CANCELAR.erro)
+      }
+    } finally {
+      setCancelando(false)
+    }
+  }
+
+  return (
+    <Box>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', mb: '8px' }}>
+        <Typography sx={{ fontWeight: 700 }}>Premium {mensal ? 'mensal' : 'anual'}</Typography>
+        <Chip size="small" label={rotulo.texto} color={rotulo.cor} variant="outlined" />
+      </Box>
+
+      <Box sx={(t) => ({ borderTop: `1px solid ${t.palette.lines.subtle}`, mt: '8px' })}>
+        {proximaCobrancaEm && <Linha rotulo="Próxima cobrança" valor={formatar(proximaCobrancaEm)} />}
+        {acessoAte && <Linha rotulo="Acesso até" valor={formatar(acessoAte)} />}
+      </Box>
+
+      {/* `reembolsoEmProcessamento`: nome confirmado em fortunai#66. */}
+      {assinatura.reembolsoEmProcessamento && (
+        <Alert severity="info" sx={{ mt: '12px' }}>
+          Reembolso em processamento. O valor volta pelo mesmo meio de pagamento.
+        </Alert>
+      )}
+
+      <Typography variant="body2" color="text.secondary" sx={{ mt: '16px', maxWidth: 620 }}>
+        Direito de arrependimento: em até 7 dias da contratação você pode cancelar e receber
+        o valor de volta (Código de Defesa do Consumidor, art. 49). Nesse caso o acesso
+        Premium termina na hora.
+      </Typography>
+
+      {(cancelavel || pendente) && (
+        <Button variant="outlined" color="error" onClick={abrirDialog} sx={{ mt: '16px', textTransform: 'none' }}>
+          {pendente ? 'Desistir do pagamento pendente' : 'Cancelar assinatura'}
+        </Button>
+      )}
+
+      <Dialog open={dialogAberto} onClose={() => !cancelando && setDialogAberto(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>
+          <Typography variant="h6" component="span">
+            {pendente ? 'Desistir do pagamento pendente?' : 'Cancelar assinatura?'}
+          </Typography>
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            {pendente && 'O link de pagamento deixa de valer. Você pode assinar de novo quando quiser.'}
+            {!pendente && podeReembolsar && reembolso && 'A assinatura é cancelada com reembolso e o acesso Premium termina agora.'}
+            {!pendente && !(podeReembolsar && reembolso) && (mensal
+              ? `As cobranças param. Você mantém o Premium até ${formatar(acessoAte)}.`
+              : `A assinatura não será renovada. Você mantém o Premium até ${formatar(acessoAte)}.`)}
+          </Typography>
+          {!pendente && podeReembolsar && (
+            <FormControlLabel
+              sx={{ mt: '12px', alignItems: 'flex-start' }}
+              control={<Checkbox checked={reembolso} onChange={(e) => setReembolso(e.target.checked)} sx={{ mt: '-6px' }} />}
+              label={
+                <Typography variant="body2">
+                  Quero exercer o direito de arrependimento e receber o reembolso
+                  (disponível até {formatar(reembolsoDisponivelAte)}). O acesso Premium termina agora.
+                </Typography>
+              }
+            />
+          )}
+          {erroCancelar && <Alert severity="error" role="alert" sx={{ mt: '12px' }}>{erroCancelar}</Alert>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDialogAberto(false)} disabled={cancelando} sx={{ textTransform: 'none' }}>
+            {pendente ? 'Voltar' : 'Manter assinatura'}
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={confirmarCancelamento}
+            disabled={cancelando}
+            startIcon={cancelando ? <CircularProgress size={16} color="inherit" /> : null}
+            sx={{ textTransform: 'none' }}
+          >
+            {pendente ? 'Confirmar desistência' : 'Confirmar cancelamento'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  )
+}
