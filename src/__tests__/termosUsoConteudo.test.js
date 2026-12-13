@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { cwd } from 'node:process'
 import { describe, expect, it } from 'vitest'
 import { VERSAO_TERMOS, VERSAO_PRIVACIDADE } from '../config/documentosLegais'
 
-const termos = readFileSync(resolve(__dirname, '..', '..', 'public', 'termos-de-uso.md'), 'utf8')
+const termos = readFileSync(resolve(cwd(), 'public/termos-de-uso.md'), 'utf8')
 
 const secao = (inicio, fim) => termos.slice(termos.indexOf(inicio), termos.indexOf(fim))
 
