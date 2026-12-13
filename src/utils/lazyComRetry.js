@@ -3,13 +3,18 @@ import { lazy } from 'react'
 // F-108: depois de um deploy, a aba aberta ainda referencia chunks com o hash antigo,
 // que já não existem no servidor. O import dinâmico falha e cairia no ErrorBoundary.
 // Recarregar a página uma vez busca o index.html novo, que aponta para os chunks novos.
-// A guarda no sessionStorage impede loop: se falhar de novo após o reload, o erro sobe.
+// A guarda guarda o horário do último reload: nova falha dentro da janela sobe ao
+// ErrorBoundary (sem loop). Não é limpa no sucesso — senão uma rota que funciona
+// entre duas que falham reabriria o loop. Um deploy futuro, passada a janela, ganha
+// o seu reload.
 export const CHAVE_RELOAD_CHUNK = 'pondero:reload-chunk'
+export const JANELA_RELOAD_MS = 10_000
 
 // Mensagens de falha de carregamento de módulo por navegador (e do preload do Vite).
 const PADROES_ERRO_CHUNK = [
   /Failed to fetch dynamically imported module/i, // Chrome / Edge
   /Importing a module script failed/i, // Safari
+  /is not a valid JavaScript MIME type/i, // Safari, quando vem HTML no lugar do .js
   /error loading dynamically imported module/i, // Firefox
   /Unable to preload CSS/i, // __vitePreload (CSS do chunk)
 ]
@@ -21,25 +26,21 @@ export function ehErroDeChunk(erro) {
 
 export async function importComRetry(importar) {
   try {
-    const modulo = await importar()
-    try {
-      sessionStorage.removeItem(CHAVE_RELOAD_CHUNK)
-    } catch {
-      // sessionStorage indisponível: nada a limpar.
-    }
-    return modulo
+    return await importar()
   } catch (erro) {
     if (!ehErroDeChunk(erro)) throw erro
+    // Offline, recarregar só troca o erro pela página do navegador sem rede.
+    if (navigator.onLine === false) throw erro
 
-    let jaRecarregou
     try {
-      jaRecarregou = sessionStorage.getItem(CHAVE_RELOAD_CHUNK) !== null
-      if (!jaRecarregou) sessionStorage.setItem(CHAVE_RELOAD_CHUNK, '1')
+      const desde = Date.now() - Number(sessionStorage.getItem(CHAVE_RELOAD_CHUNK))
+      if (desde >= 0 && desde <= JANELA_RELOAD_MS) throw erro
+      sessionStorage.setItem(CHAVE_RELOAD_CHUNK, String(Date.now()))
     } catch {
-      // Sem storage não há como garantir um reload só: melhor o ErrorBoundary que um loop.
+      // Dentro da janela, ou sem storage para garantir um reload só:
+      // melhor o ErrorBoundary que um loop.
       throw erro
     }
-    if (jaRecarregou) throw erro
 
     window.location.reload()
     // Mantém o Suspense no fallback enquanto a página recarrega.

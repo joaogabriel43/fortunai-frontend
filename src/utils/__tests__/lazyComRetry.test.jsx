@@ -22,6 +22,10 @@ const ERRO_FIREFOX = new TypeError(
   'error loading dynamically imported module: https://www.pondero.com.br/assets/Questionario-abc123.js',
 )
 const ERRO_PRELOAD_CSS = new Error('Unable to preload CSS for /assets/Questionario-abc123.css')
+// Safari quando o servidor devolve o index.html no lugar do .js.
+const ERRO_SAFARI_MIME = new TypeError("'text/html' is not a valid JavaScript MIME type.")
+
+const AGORA = Date.UTC(2026, 11, 13, 12, 0, 0)
 
 const PENDENTE = Symbol('pendente')
 const aindaPendente = (promessa) =>
@@ -43,20 +47,25 @@ describe('regressão: chunk antigo após deploy', () => {
   afterEach(() => {
     Object.defineProperty(window, 'location', { configurable: true, value: locationOriginal })
     sessionStorage.clear()
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
-  it('(a) a primeira falha de chunk recarrega a página uma vez e grava a guarda', async () => {
+  it('(a) a primeira falha de chunk recarrega a página uma vez e grava o horário do reload', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(AGORA)
     const resultado = importComRetry(() => Promise.reject(ERRO_CHROME))
 
     // Fica pendente (Suspense segue no loader) enquanto o reload acontece.
     expect(await aindaPendente(resultado)).toBe(PENDENTE)
     expect(reload).toHaveBeenCalledTimes(1)
-    expect(sessionStorage.getItem(CHAVE_RELOAD_CHUNK)).toBe('1')
+    expect(sessionStorage.getItem(CHAVE_RELOAD_CHUNK)).toBe(String(AGORA))
   })
 
-  it('(b) com a guarda presente, a segunda falha não recarrega e chega ao ErrorBoundary', async () => {
-    sessionStorage.setItem(CHAVE_RELOAD_CHUNK, '1')
+  it('(b) com um reload há menos de 10 s, a nova falha não recarrega e chega ao ErrorBoundary', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(AGORA)
+    sessionStorage.setItem(CHAVE_RELOAD_CHUNK, String(AGORA - 3_000))
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const Pagina = lazyComRetry(() => Promise.reject(ERRO_CHROME))
 
@@ -71,7 +80,7 @@ describe('regressão: chunk antigo após deploy', () => {
     expect(await screen.findByTestId('error-boundary')).toBeInTheDocument()
     expect(screen.getByText('Algo deu errado')).toBeInTheDocument()
     expect(reload).toHaveBeenCalledTimes(0)
-    expect(sessionStorage.getItem(CHAVE_RELOAD_CHUNK)).toBe('1')
+    expect(sessionStorage.getItem(CHAVE_RELOAD_CHUNK)).toBe(String(AGORA - 3_000))
   })
 
   it('(c) um erro que não é de chunk não recarrega e é propagado sem gravar a guarda', async () => {
@@ -82,26 +91,61 @@ describe('regressão: chunk antigo após deploy', () => {
     expect(sessionStorage.getItem(CHAVE_RELOAD_CHUNK)).toBeNull()
   })
 
-  it('(d) a guarda é limpa depois de uma carga bem-sucedida', async () => {
-    sessionStorage.setItem(CHAVE_RELOAD_CHUNK, '1')
+  it('(d) uma carga bem-sucedida não apaga o horário do último reload', async () => {
+    sessionStorage.setItem(CHAVE_RELOAD_CHUNK, String(AGORA))
     const modulo = { default: () => null }
 
     await expect(importComRetry(() => Promise.resolve(modulo))).resolves.toBe(modulo)
-    expect(sessionStorage.getItem(CHAVE_RELOAD_CHUNK)).toBeNull()
+    expect(sessionStorage.getItem(CHAVE_RELOAD_CHUNK)).toBe(String(AGORA))
     expect(reload).toHaveBeenCalledTimes(0)
   })
 
-  it('(d) depois de limpa, um deploy futuro na mesma aba ganha o seu reload', async () => {
+  it('(d) duas falhas em menos de 10 s → 1 reload; passados 10 s → 2 reloads', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(AGORA)
     await aindaPendente(importComRetry(() => Promise.reject(ERRO_CHROME)))
+    // O reload carregou a página e uma rota funcionou: não pode zerar a janela.
     await importComRetry(() => Promise.resolve({ default: () => null }))
-    await aindaPendente(importComRetry(() => Promise.reject(ERRO_CHROME)))
 
+    vi.setSystemTime(AGORA + 9_999)
+    await expect(importComRetry(() => Promise.reject(ERRO_CHROME))).rejects.toBe(ERRO_CHROME)
+    expect(reload).toHaveBeenCalledTimes(1)
+
+    vi.setSystemTime(AGORA + 10_001)
+    await aindaPendente(importComRetry(() => Promise.reject(ERRO_CHROME)))
     expect(reload).toHaveBeenCalledTimes(2)
+    expect(sessionStorage.getItem(CHAVE_RELOAD_CHUNK)).toBe(String(AGORA + 10_001))
+  })
+
+  it('duas falhas simultâneas recarregam exatamente uma vez', async () => {
+    const primeira = importComRetry(() => Promise.reject(ERRO_CHROME))
+    const segunda = importComRetry(() => Promise.reject(ERRO_FIREFOX))
+
+    await Promise.all([aindaPendente(primeira), aindaPendente(segunda).catch(() => {})])
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('offline não recarrega: o erro vai direto ao ErrorBoundary', async () => {
+    vi.spyOn(Navigator.prototype, 'onLine', 'get').mockReturnValue(false)
+
+    await expect(importComRetry(() => Promise.reject(ERRO_CHROME))).rejects.toBe(ERRO_CHROME)
+    expect(reload).toHaveBeenCalledTimes(0)
+    expect(sessionStorage.getItem(CHAVE_RELOAD_CHUNK)).toBeNull()
+  })
+
+  it('se gravar a guarda falhar, não recarrega e devolve o erro ao ErrorBoundary', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+
+    await expect(importComRetry(() => Promise.reject(ERRO_CHROME))).rejects.toBe(ERRO_CHROME)
+    expect(reload).toHaveBeenCalledTimes(0)
   })
 
   it.each([
     ['Chrome/Edge', ERRO_CHROME],
     ['Safari', ERRO_SAFARI],
+    ['Safari (MIME text/html)', ERRO_SAFARI_MIME],
     ['Firefox', ERRO_FIREFOX],
     ['preload de CSS do Vite', ERRO_PRELOAD_CSS],
   ])('reconhece a falha de chunk do %s', (_nome, erro) => {
