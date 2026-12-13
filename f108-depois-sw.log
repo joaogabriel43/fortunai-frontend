@@ -1,0 +1,15 @@
+[servidor] agora servindo f108-depois-A
+[depois-sw] SW A controlando: true
+[depois-sw] index carregado (build A): http://localhost:4820/theme-init.js http://localhost:4820/assets/index-DCOZL41_.js http://localhost:4820/registerSW.js
+[servidor] agora servindo f108-depois-B
+[depois-sw] chunk Termos A/B: TermosUsoPage-iFXED2tn.js TermosUsoPage-Cp_hoG9X.js
+[depois-sw] index em memória após voltar ao site: http://localhost:4820/theme-init.js http://localhost:4820/assets/index-DCOZL41_.js http://localhost:4820/registerSW.js
+[depois-sw] precache depois do SW B ativar (A removido, B presente): {"temA":false,"temB":true,"tentativas":13}
+[depois-sw] navegação client-side para /termos (chunk lazy ainda não carregado)
+[depois-sw] erros no console: []
+[depois-sw] recargas de documento após a navegação: 0
+[depois-sw] guarda no sessionStorage: null
+[depois-sw] index final: http://localhost:4820/theme-init.js http://localhost:4820/assets/index-DCOZL41_.js http://localhost:4820/registerSW.js
+[depois-sw] ErrorBoundary ("Algo deu errado") visível: false
+[depois-sw] página Termos visível: true
+[depois-sw] print: C:\Users\joaoz\AppData\Local\Temp\claude\s\470360961506\scratchpad\f108-depois-sw.png

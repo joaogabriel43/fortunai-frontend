@@ -1,0 +1,14 @@
+[servidor] agora servindo f108-antes-A
+[antes-semsw] index carregado (build A): http://localhost:4818/theme-init.js http://localhost:4818/assets/index-CBSo560D.js http://localhost:4818/registerSW.js
+[servidor] agora servindo f108-antes-B
+[antes-semsw] navegação client-side para /termos (chunk lazy ainda não carregado)
+[antes-semsw] erros no console: [
+ "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of \"text/html\". Strict MIME type checking is enforced for module scripts per HTML spec.",
+ "TypeError: Failed to fetch dynamically imported module: http://localhost:4818/assets/TermosUsoPage-iFXED2tn.js"
+]
+[antes-semsw] recargas de documento após a navegação: 0
+[antes-semsw] guarda no sessionStorage: null
+[antes-semsw] index final: http://localhost:4818/theme-init.js http://localhost:4818/assets/index-CBSo560D.js http://localhost:4818/registerSW.js
+[antes-semsw] ErrorBoundary ("Algo deu errado") visível: true
+[antes-semsw] página Termos visível: false
+[antes-semsw] print: C:\Users\joaoz\AppData\Local\Temp\claude\s\470360961506\scratchpad\f108-antes-semsw.png

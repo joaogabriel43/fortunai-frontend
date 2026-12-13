@@ -1,0 +1,18 @@
+[servidor] agora servindo f108-depois-A
+[depois-sw-semcache] SW A controlando: true
+[depois-sw-semcache] index carregado (build A): http://localhost:4820/theme-init.js http://localhost:4820/assets/index-DCOZL41_.js http://localhost:4820/registerSW.js
+[servidor] agora servindo f108-depois-B
+[depois-sw-semcache] chunk Termos A/B: TermosUsoPage-iFXED2tn.js TermosUsoPage-Cp_hoG9X.js
+[depois-sw-semcache] index em memória após voltar ao site: http://localhost:4820/theme-init.js http://localhost:4820/assets/index-DCOZL41_.js http://localhost:4820/registerSW.js
+[depois-sw-semcache] precache depois do SW B ativar (A removido, B presente): {"temA":false,"temB":true,"tentativas":6}
+[depois-sw-semcache] cache HTTP do navegador limpo (Network.clearBrowserCache)
+[depois-sw-semcache] navegação client-side para /termos (chunk lazy ainda não carregado)
+[depois-sw-semcache] erros no console: [
+ "Failed to load resource: the server responded with a status of 404 (Not Found)"
+]
+[depois-sw-semcache] recargas de documento após a navegação: 1
+[depois-sw-semcache] guarda no sessionStorage: null
+[depois-sw-semcache] index final: http://localhost:4820/theme-init.js http://localhost:4820/assets/index-JWgMVx-Y.js http://localhost:4820/registerSW.js
+[depois-sw-semcache] ErrorBoundary ("Algo deu errado") visível: false
+[depois-sw-semcache] página Termos visível: true
+[depois-sw-semcache] print: C:\Users\joaoz\AppData\Local\Temp\claude\s\470360961506\scratchpad\f108-depois-sw-semcache.png

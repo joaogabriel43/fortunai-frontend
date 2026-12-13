@@ -1,0 +1,18 @@
+[servidor] agora servindo f108-antes-A
+[antes-sw] SW A controlando: true
+[antes-sw] index carregado (build A): http://localhost:4819/theme-init.js http://localhost:4819/assets/index-CBSo560D.js http://localhost:4819/registerSW.js
+[servidor] agora servindo f108-antes-B
+[antes-sw] chunk Termos A/B: TermosUsoPage-iFXED2tn.js TermosUsoPage-Cp_hoG9X.js
+[antes-sw] index em memória após voltar ao site: http://localhost:4819/theme-init.js http://localhost:4819/assets/index-CBSo560D.js http://localhost:4819/registerSW.js
+[antes-sw] precache depois do SW B ativar (A removido, B presente): {"temA":false,"temB":true,"tentativas":6}
+[antes-sw] navegação client-side para /termos (chunk lazy ainda não carregado)
+[antes-sw] erros no console: [
+ "Failed to load module script: Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of \"text/html\". Strict MIME type checking is enforced for module scripts per HTML spec.",
+ "TypeError: Failed to fetch dynamically imported module: http://localhost:4819/assets/TermosUsoPage-iFXED2tn.js"
+]
+[antes-sw] recargas de documento após a navegação: 0
+[antes-sw] guarda no sessionStorage: null
+[antes-sw] index final: http://localhost:4819/theme-init.js http://localhost:4819/assets/index-CBSo560D.js http://localhost:4819/registerSW.js
+[antes-sw] ErrorBoundary ("Algo deu errado") visível: true
+[antes-sw] página Termos visível: false
+[antes-sw] print: C:\Users\joaoz\AppData\Local\Temp\claude\s\470360961506\scratchpad\f108-antes-sw.png
