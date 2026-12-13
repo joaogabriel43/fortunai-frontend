@@ -7,9 +7,7 @@ import GavelIcon from '@mui/icons-material/Gavel'
 import api from '../services/api'
 import { codigoErro } from '../services/assinaturaService'
 import { alpha } from '@mui/material/styles'
-
-const VERSAO_TERMOS = '1.0'
-const VERSAO_PRIVACIDADE = '1.0'
+import { versoesDoStatus } from '../utils/consentimento'
 
 /**
  * Modal obrigatório de consentimento LGPD (Art. 8°).
@@ -18,8 +16,9 @@ const VERSAO_PRIVACIDADE = '1.0'
  *
  * @param {boolean}  open      - controlado pelo pai (App ou AuthContext)
  * @param {function} onAceitar - chamado após POST /api/conta/consentimento com sucesso
- * @param {string}   [versaoTermos]      - versão vigente a gravar (padrão: a constante)
- * @param {string}   [versaoPrivacidade] - idem, para a Política de Privacidade
+ * @param {string}   versaoTermos      - versão vigente lida do status do servidor
+ * @param {string}   versaoPrivacidade - idem, para a Política. Sem padrão (fail-closed): sem as
+ *                                       duas, "Aceitar" fica desabilitado e nada é gravado.
  * @param {function} [onFechar] - torna o modal dispensável: mostra "Agora não" e aceita
  *                                Esc/clique fora. Para aceite pedido por um fluxo (checkout).
  *                                Durante o POST do aceite o modal não fecha.
@@ -32,8 +31,8 @@ const VERSAO_PRIVACIDADE = '1.0'
 const ConsentimentoConteudo = ({
   open,
   onAceitar,
-  versaoTermos = VERSAO_TERMOS,
-  versaoPrivacidade = VERSAO_PRIVACIDADE,
+  versaoTermos,
+  versaoPrivacidade,
   onFechar,
   onVersaoInvalida,
 }) => {
@@ -41,8 +40,10 @@ const ConsentimentoConteudo = ({
   const [loading, setLoading] = useState(false)
   const [erro, setErro] = useState(null)
 
+  const versoes = versoesDoStatus({ versaoTermos, versaoPrivacidade })
+
   const handleAceitar = async () => {
-    if (!aceito) return
+    if (!aceito || !versoes) return
     setLoading(true)
     setErro(null)
     try {
@@ -142,7 +143,7 @@ const ConsentimentoConteudo = ({
         <Button
           variant="contained"
           fullWidth
-          disabled={!aceito || loading}
+          disabled={!aceito || loading || !versoes}
           onClick={handleAceitar}
           // Em loading o botão só mostra o spinner: o nome acessível não pode sumir junto.
           aria-busy={loading}

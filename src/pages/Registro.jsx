@@ -12,9 +12,7 @@ import PasswordField from '../components/PasswordField';
 import AuthPageLayout from '../components/public/AuthPageLayout';
 import Seo from '../components/Seo';
 import { PAGINAS } from '../seo/paginas';
-
-const VERSAO_TERMOS = '1.0';
-const VERSAO_PRIVACIDADE = '1.0';
+import { versoesDoStatus } from '../utils/consentimento';
 
 const Registro = () => {
     const [email, setEmail] = useState('');
@@ -45,10 +43,11 @@ const Registro = () => {
                 const loginRes = await api.post('/auth/login', { username: email, password: senha });
                 const { token } = loginRes.data;
                 if (token) {
-                    await api.post('/conta/consentimento',
-                        { versaoTermos: VERSAO_TERMOS, versaoPrivacidade: VERSAO_PRIVACIDADE },
-                        { headers: { Authorization: `Bearer ${token}` } }
-                    );
+                    const auth = { headers: { Authorization: `Bearer ${token}` } };
+                    // Versão vem do servidor; sem ela não grava (fail-closed) e o modal resolve no login
+                    const status = await api.get('/conta/consentimento/status', auth);
+                    const versoes = versoesDoStatus(status.data);
+                    if (versoes) await api.post('/conta/consentimento', versoes, auth);
                 }
             } catch {
                 // Falha silenciosa — consentimento pode ser registrado no próximo login via modal

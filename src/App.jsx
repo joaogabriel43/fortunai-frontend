@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -6,6 +6,7 @@ import HomeRoute from './components/HomeRoute';
 import ErrorBoundary from './components/ErrorBoundary';
 import PageLoader from './components/ui/PageLoader';
 import ConsentimentoModal from './components/ConsentimentoModal';
+import { versoesDoStatus } from './utils/consentimento';
 import TutorialOnboarding from './components/onboarding/TutorialOnboarding';
 import PWAInstallBanner from './components/pwa/PWAInstallBanner';
 import CookieConsentBanner from './components/consent/CookieConsentBanner';
@@ -35,6 +36,18 @@ const TermosUsoPage           = lazy(() => import('./pages/TermosUsoPage'));
 const PoliticaPrivacidadePage = lazy(() => import('./pages/PoliticaPrivacidadePage'));
 
 /**
+ * Status do consentimento (B6): { pendente, versaoTermos, versaoPrivacidade } ou null.
+ * null = falha ou status sem as versões vigentes: sem modal e sem aceite (fail-closed, nunca
+ * as constantes do bundle). pendente ausente = backend antigo, decide só por consentido.
+ */
+const buscarStatusConsentimento = () => api.get('/conta/consentimento/status')
+    .then(res => {
+        const versoes = versoesDoStatus(res.data);
+        return versoes && { pendente: res.data.pendente === true || !res.data.consentido, ...versoes };
+    })
+    .catch(() => null); // falha silenciosa — não bloqueia o uso
+
+/**
  * Rotas onde o ConsentimentoModal NÃO deve aparecer:
  * - Páginas legais (usuário precisa conseguir LER antes de aceitar)
  * - Páginas públicas de auth (sem sessão ativa ainda)
@@ -57,18 +70,38 @@ function SoComPagamentos({ children }) {
  * FIX: ConsentimentoModal suprimido em /termos e /privacidade para que o usuário
  * consiga ler os documentos antes de aceitar.
  */
-function AppContent({ children }) {
+export function AppContent({ children }) {
     const { user } = useAuth();
     const location = useLocation();
-    const [consentimentoPendente, setConsentimentoPendente] = useState(false);
+    // Um estado só: pendência e versões vêm sempre da mesma resposta do status
+    const [consentimento, setConsentimento] = useState(null);
+    const userId = user?.id;
+    // Dono do status na tela: a releitura do 400 só grava se ainda for o mesmo usuário
+    const userIdAtual = useRef(userId);
 
     useEffect(() => {
-        if (!user) { setConsentimentoPendente(false); return; }
-        api.get('/conta/consentimento/status')
-            .then(res => setConsentimentoPendente(!res.data.consentido))
-            .catch(() => { /* falha silenciosa — não bloqueia o uso */ });
-    }, [user?.id]);
+        userIdAtual.current = userId;
+        setConsentimento(null);
+        if (!userId) return;
+        // Resposta atrasada do usuário anterior (troca de conta) é descartada
+        let ignore = false;
+        buscarStatusConsentimento().then(s => { if (!ignore && s) setConsentimento(s); });
+        return () => { ignore = true; };
+    }, [userId]);
 
+    // 400 VERSAO_CONSENTIMENTO_INVALIDA: relê o status. Devolve a promise para o modal esperar a releitura.
+    // Resposta de outro usuário (logout ou troca de conta no meio) é descartada. Sem status válido
+    // a promise rejeita: o modal mostra o erro genérico em vez de fingir que a versão foi atualizada.
+    const recarregarStatus = () => {
+        const doPedido = userId;
+        return buscarStatusConsentimento().then(s => {
+            if (userIdAtual.current !== doPedido) return;
+            if (!s) throw new Error('Status do consentimento indisponível');
+            setConsentimento(s);
+        });
+    };
+
+    const consentimentoPendente = consentimento?.pendente === true;
     // Modal só aparece em rotas que não sejam as páginas legais/auth
     const exibirModal = consentimentoPendente &&
         !ROTAS_SEM_MODAL.includes(location.pathname);
@@ -80,7 +113,10 @@ function AppContent({ children }) {
             {/* ConsentimentoModal — PRIMEIRO overlay (bloqueia tutorial enquanto pendente) */}
             <ConsentimentoModal
                 open={exibirModal}
-                onAceitar={() => setConsentimentoPendente(false)}
+                onAceitar={() => setConsentimento(null)}
+                onVersaoInvalida={recarregarStatus}
+                versaoTermos={consentimento?.versaoTermos}
+                versaoPrivacidade={consentimento?.versaoPrivacidade}
             />
 
             {/* TutorialOnboarding — só exibido APÓS consentimento aceito

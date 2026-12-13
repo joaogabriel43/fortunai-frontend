@@ -161,6 +161,14 @@ Todo componente sob `pages/Orcamento.jsx` que exibe dado mensal consome `useMesO
 **Regra**: tela, rota e seção usam o mesmo hook. Rota protegida por gate fica **dentro** da `ProtectedRoute` (o `/features` exige sessão) e mostra loader enquanto `null`. Preço só vem do backend (`/plano/assinatura/ofertas`): não há valor fixo no frontend. Com as ofertas falhando, carregando ou no modo e-mail, os planos aparecem sem preço e sem botão ativo.
 **Cancelamento (fortunai#67)**: `POST /plano/assinatura/cancelar {solicitarReembolso}` devolve 200 com o mesmo DTO do GET (usar a resposta, sem reler). 404 fecha o diálogo e relê; 409 `REEMBOLSO_INDISPONIVEL` tira o reembolso e deixa só o cancelamento simples; 502 mantém o diálogo ("nada foi alterado"); `CANCELADA` + `reembolsoEmProcessamento` = "reembolso em processamento".
 **Travado por**: `usePagamentosHabilitados.test.js`, `PlanoPagePagamentos.test.jsx`, `ConfiguracoesPage.test.jsx`, `AssinaturaStatus.test.jsx`.
+
+### [2026-11-15] Padrão: a versão aceita vem do status do servidor, nunca do bundle
+**O que é**: `ConsentimentoModal`, `Registro` e `PlanoPage` enviam no `POST /conta/consentimento` a `versaoTermos` / `versaoPrivacidade` lidas do `GET /conta/consentimento/status` ([consentimento.js](src/utils/consentimento.js), `versoesDoStatus`; a `PlanoPage` ainda usa o helper próprio `lerVersoesVigentes`, com a mesma regra). Fail-closed: sem as duas versões em string não vazia, não há modal nem aceite.
+**`src/config/documentosLegais.js`**: hoje **nenhum componente importa** esse arquivo; só o `termosUsoConteudo.test.js` lê as constantes, como referência da versão dos textos de `/termos` e `/privacidade` no bundle. Não é o que vai no aceite.
+**Regra**: o texto do bundle e a versão do `ConsentimentoService` do backend (repo `finassistant`) andam juntos. O backend sobe a versão primeiro (é ele que passa a pedir o reaceite); o frontend com o texto novo acompanha.
+**Regra de negócio (B6)**: versão desatualizada **não bloqueia** o plano Gratuito (o modal pede o novo aceite sem travar); assinar o Premium exige a versão vigente — o checkout responde **409** sem ela.
+**Travado por**: `termosUsoConteudo.test.js` e `ConsentimentoModal.test.jsx` (POST com a versão exata).
+
 ## Erros Conhecidos e Como Evitá-los
 
 ### [2026-07-19] Erro: heading aninhado em DialogTitle (React 19)
@@ -220,6 +228,11 @@ Todo componente sob `pages/Orcamento.jsx` que exibe dado mensal consome `useMesO
 **O que aconteceu**: o `CheckoutRetorno` relê o status da assinatura em intervalos até sair de `PENDENTE`. O teste com `vi.useFakeTimers()` avançava o relógio de várias tentativas de uma vez e a tela só via a primeira; e o efeito, sem `tentativas` nas dependências, não reagendava a próxima leitura.
 **Por que**: cada leitura resolve uma promise e dispara um novo render, que é quem agenda o próximo `setTimeout`. Avançar N intervalos num único passo não dá ao React a chance de agendar os timers seguintes.
 **Como prevenir**: no teste, um `await act(() => vi.advanceTimersByTimeAsync(INTERVALO))` **por intervalo**. No componente, o efeito de polling depende do contador (`tentativas`) para reagendar a cada rodada, e o limite de tentativas é asserido com valor exato.
+
+### [2026-11-15] Bug no backend (resolvido): `findLatestByUsuarioId` quebrava com dois ou mais consentimentos
+**O que acontecia**: a consulta `ORDER BY consentidoEm DESC` devolvendo `Optional`, sem `LIMIT`, lançava `IncorrectResultSizeDataAccessException` com 2+ consentimentos do mesmo usuário, e `/conta/consentimento/status` respondia 500 no primeiro reaceite.
+**Estado**: **já corrigido no backend** (repo `finassistant`, B6). Não bloqueia mais a troca de versão.
+**Lição que fica**: consulta que devolve `Optional` sobre relação 1:N precisa de `findFirst`/`LIMIT`, não só de `ORDER BY`. No frontend, falha do status conta como "sem status" (sem modal, sem aceite).
 
 ## Configurações do Ambiente
 
@@ -287,3 +300,5 @@ O apex `pondero.com.br` responde 308 para `www`. Canonical, `og:*`, JSON-LD, sit
 - 2026-11-06: identidade visual provisória — favicon, ícones do PWA e apple-touch-icon agora são o "P" do Pondero gerado por `scripts/generate-icons.js` (tokens de `theme.js`); `vite.svg` removido; travado por `identidadeVisual.test.js`.
 - 2026-11-06: rodada branding/privacidade (PRs #18–#21) — registrados em "Padrões do Projeto" os ícones gerados por `scripts/generate-icons.js` e a feature flag de `features.js` (como testar com `vi.resetModules` + `vi.doMock`), e em "Erros Conhecidos" o arquivo estático que não lê a flag (`llms.txt`) e a política de privacidade com infraestrutura desatualizada.
 - 2026-11-14: cobrança Premium (ADR-073 Fase C, PR #25, contrato do fortunai#66) — registrados em "Padrões do Projeto" os prints de PR via harness local + branch órfã `pr-assets/<tema>` e a chave dupla (constante + `/api/features`) dos pagamentos; em "Erros Conhecidos" o polling com fake timers (um `act` por intervalo, `tentativas` nas dependências); em "Configurações do Ambiente" a suíte completa com `--maxWorkers=1 --pool=forks` sem mexer em código durante a execução.
+- 2026-11-15: PR #26 (termos e política v2.0) — registrados em "Padrões do Projeto" a versão dos documentos legais em `documentosLegais.js` (backend sobe primeiro; regra B6: Gratuito não bloqueia, Premium exige a versão vigente com 409 no checkout) e em "Erros Conhecidos" o `findLatestByUsuarioId` que quebra com 2+ consentimentos.
+- 2026-12-13: PR #26 rebaseado sobre o #25 — a entrada de `documentosLegais.js` passa a descrever o estado real (versão do aceite vem do status do servidor; o arquivo só é lido pelo `termosUsoConteudo.test.js`) e o `findLatestByUsuarioId` fica marcado como resolvido no backend.
