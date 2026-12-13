@@ -150,6 +150,8 @@ describe('AssinaturaStatus', () => {
       expect(screen.getByRole('dialog')).toBeInTheDocument()
       expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
       expect(assinaturaService.cancelar).toHaveBeenNthCalledWith(1, true)
+      // Contrato 4.4: o 409 relê o status (o prazo pode ter passado).
+      await waitFor(() => expect(assinaturaService.status).toHaveBeenCalledTimes(2))
 
       await userEvent.click(screen.getByRole('button', { name: 'Confirmar cancelamento' }))
       await waitFor(() => expect(assinaturaService.cancelar).toHaveBeenNthCalledWith(2, false))
@@ -220,6 +222,105 @@ describe('AssinaturaStatus', () => {
 
       await userEvent.click(caixa)
       expect(within(dialog).getByText('As cobranças param. Você mantém o Premium até 10 de dezembro de 2026.')).toBeInTheDocument()
+    })
+  })
+
+  describe('regressão: assinatura CANCELADA dentro da janela não oferecia o reembolso (F-107)', () => {
+    const erroHttp = (status, data) => Object.assign(new Error('http'), { response: { status, data } })
+    const canceladaNaJanela = {
+      ...mensalAtiva, status: 'CANCELADA', cancelavel: false, proximaCobrancaEm: null, reembolsoEmProcessamento: false,
+    }
+    const abrirEConfirmar = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Pedir reembolso' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Confirmar reembolso' }))
+    }
+
+    it('mostra o prazo, confirma num diálogo e envia solicitarReembolso true', async () => {
+      const onSuccess = vi.fn()
+      assinaturaService.status.mockResolvedValue(canceladaNaJanela)
+      assinaturaService.cancelar.mockResolvedValue({
+        ...canceladaNaJanela, status: 'REEMBOLSADA', reembolsoDisponivelAte: null,
+      })
+      renderStatus(onSuccess)
+
+      expect(await screen.findByText('Reembolso disponível até')).toBeInTheDocument()
+      expect(screen.getByText('17 de novembro de 2026')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Cancelar assinatura' })).not.toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Pedir reembolso' }))
+      expect(assinaturaService.cancelar).not.toHaveBeenCalled()
+      const dialog = screen.getByRole('dialog')
+      expect(within(dialog).getByText('Pedir reembolso?')).toBeInTheDocument()
+      expect(within(dialog).getByText(
+        'Reembolso disponível até 17 de novembro de 2026. O acesso Premium termina agora e o valor volta pelo mesmo meio de pagamento.',
+      )).toBeInTheDocument()
+      expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar reembolso' }))
+      await waitFor(() => expect(assinaturaService.cancelar).toHaveBeenCalledWith(true))
+      expect(assinaturaService.cancelar).toHaveBeenCalledTimes(1)
+      expect(onSuccess).toHaveBeenCalledWith('Assinatura cancelada e reembolso concluído.')
+      expect(await screen.findByText('Reembolsada')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Pedir reembolso' })).not.toBeInTheDocument()
+    })
+
+    it('200 com reembolsoEmProcessamento: avisa e some a opção', async () => {
+      const onSuccess = vi.fn()
+      assinaturaService.status.mockResolvedValue(canceladaNaJanela)
+      assinaturaService.cancelar.mockResolvedValue({
+        ...canceladaNaJanela, reembolsoDisponivelAte: null, reembolsoEmProcessamento: true,
+      })
+      renderStatus(onSuccess)
+      await abrirEConfirmar()
+
+      await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('Assinatura cancelada. Reembolso em processamento.'))
+      expect(screen.getByText('Reembolso em processamento. O valor volta pelo mesmo meio de pagamento.')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Pedir reembolso' })).not.toBeInTheDocument()
+      expect(assinaturaService.status).toHaveBeenCalledTimes(1)
+    })
+
+    it('409 REEMBOLSO_INDISPONIVEL: avisa, trava a confirmação e relê o status', async () => {
+      assinaturaService.status
+        .mockResolvedValueOnce(canceladaNaJanela)
+        .mockResolvedValueOnce({ ...canceladaNaJanela, reembolsoDisponivelAte: null })
+      assinaturaService.cancelar.mockRejectedValue(erroHttp(409, { erro: 'REEMBOLSO_INDISPONIVEL', codigo: 'REEMBOLSO_INDISPONIVEL' }))
+      renderStatus()
+      await abrirEConfirmar()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/^O prazo de 7 dias para reembolso terminou\.$/)
+      await waitFor(() => expect(assinaturaService.status).toHaveBeenCalledTimes(2))
+      expect(screen.getByRole('button', { name: 'Confirmar reembolso' })).toBeDisabled()
+      await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(screen.queryByRole('button', { name: 'Pedir reembolso' })).not.toBeInTheDocument()
+      expect(screen.queryByText('Reembolso disponível até')).not.toBeInTheDocument()
+      expect(assinaturaService.cancelar).toHaveBeenCalledTimes(1)
+    })
+
+    it('erro de rede: mantém o diálogo aberto com a mensagem do reembolso', async () => {
+      assinaturaService.status.mockResolvedValue(canceladaNaJanela)
+      assinaturaService.cancelar.mockRejectedValue(new Error('Network Error'))
+      renderStatus()
+      await abrirEConfirmar()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/^Não foi possível pedir o reembolso agora\. Tente novamente\.$/)
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Confirmar reembolso' })).toBeEnabled()
+      expect(assinaturaService.status).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      ['reembolsoDisponivelAte nulo', { reembolsoDisponivelAte: null }],
+      ['reembolso em processamento', { reembolsoEmProcessamento: true }],
+      ['prazo vencido', { reembolsoDisponivelAte: '2026-11-13' }],
+      // Desistência do checkout: o backend devolve o campo nulo; a UI segue o campo, não o status.
+      ['PENDENTE cancelada', { acessoAte: null, reembolsoDisponivelAte: null }],
+    ])('%s: não oferece o reembolso', async (_, campos) => {
+      assinaturaService.status.mockResolvedValue({ ...canceladaNaJanela, ...campos })
+      renderStatus()
+      expect(await screen.findByText('Cancelada')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Pedir reembolso' })).not.toBeInTheDocument()
+      expect(screen.queryByText('Reembolso disponível até')).not.toBeInTheDocument()
     })
   })
 
