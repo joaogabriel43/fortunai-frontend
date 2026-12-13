@@ -76,7 +76,7 @@ const EsqueciSenha = () => {
             severity="success"
             sx={{ mt: '16px' }}
           >
-            {MENSAGEM_ENVIADO}
+            {MENSAGEM_ENVIADO} Não recebeu em alguns minutos? Confira a caixa de spam.
           </Alert>
         ) : (
           <>

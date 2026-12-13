@@ -10,6 +10,8 @@ vi.mock('../../services/api', () => ({
 import api from '../../services/api';
 
 const MENSAGEM = 'Se houver uma conta com esse e-mail, enviamos um link.';
+const AVISO_SPAM = 'Não recebeu em alguns minutos? Confira a caixa de spam.';
+const MENSAGEM_COMPLETA = `${MENSAGEM} ${AVISO_SPAM}`;
 
 const renderPagina = () =>
   render(
@@ -35,7 +37,7 @@ describe('EsqueciSenha — mensagem que não revela se a conta existe', () => {
     enviar('pessoa@exemplo.com');
 
     expect(await screen.findByRole('status')).toHaveTextContent(MENSAGEM);
-    expect(screen.getByRole('status').textContent).toBe(MENSAGEM);
+    expect(screen.getByRole('status').textContent).toBe(MENSAGEM_COMPLETA);
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.post).toHaveBeenCalledWith('/auth/senha/esqueci', { email: 'pessoa@exemplo.com' });
   });
@@ -48,7 +50,7 @@ describe('EsqueciSenha — mensagem que não revela se a conta existe', () => {
 
     enviar();
 
-    expect((await screen.findByRole('status')).textContent).toBe(MENSAGEM);
+    expect((await screen.findByRole('status')).textContent).toBe(MENSAGEM_COMPLETA);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -62,7 +64,7 @@ describe('EsqueciSenha — mensagem que não revela se a conta existe', () => {
 
     enviar();
 
-    expect((await screen.findByRole('status')).textContent).toBe(MENSAGEM);
+    expect((await screen.findByRole('status')).textContent).toBe(MENSAGEM_COMPLETA);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
@@ -94,7 +96,7 @@ describe('regressão: 429 e falha de rede não fingem que o link saiu', () => {
     expect(screen.getByLabelText(/e-mail/i)).toHaveValue('pessoa@exemplo.com');
     fireEvent.click(screen.getByRole('button', { name: 'Enviar link' }));
 
-    expect((await screen.findByRole('status')).textContent).toBe(MENSAGEM);
+    expect((await screen.findByRole('status')).textContent).toBe(MENSAGEM_COMPLETA);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(api.post).toHaveBeenCalledTimes(2);
     expect(api.post).toHaveBeenNthCalledWith(2, '/auth/senha/esqueci', { email: 'pessoa@exemplo.com' });
