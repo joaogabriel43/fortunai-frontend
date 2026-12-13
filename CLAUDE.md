@@ -162,9 +162,10 @@ Todo componente sob `pages/Orcamento.jsx` que exibe dado mensal consome `useMesO
 **Cancelamento (fortunai#67)**: `POST /plano/assinatura/cancelar {solicitarReembolso}` devolve 200 com o mesmo DTO do GET (usar a resposta, sem reler). 404 fecha o diálogo e relê; 409 `REEMBOLSO_INDISPONIVEL` tira o reembolso e deixa só o cancelamento simples; 502 mantém o diálogo ("nada foi alterado"); `CANCELADA` + `reembolsoEmProcessamento` = "reembolso em processamento".
 **Travado por**: `usePagamentosHabilitados.test.js`, `PlanoPagePagamentos.test.jsx`, `ConfiguracoesPage.test.jsx`, `AssinaturaStatus.test.jsx`.
 
-### [2026-11-15] Padrão: versão dos documentos legais em `src/config/documentosLegais.js`
-**O que é**: `VERSAO_TERMOS` / `VERSAO_PRIVACIDADE` saem só desse arquivo, usado pelo `ConsentimentoModal` e pelo `Registro`. Nenhum componente crava a versão.
-**Regra**: a versão tem de bater com a do `ConsentimentoService` do backend (repo `finassistant`). Subir no frontend antes do backend joga todo usuário no modal de consentimento — e o segundo aceite expõe o bug do `findLatestByUsuarioId` (ver "Erros Conhecidos"). O backend sobe primeiro; o frontend acompanha.
+### [2026-11-15] Padrão: a versão aceita vem do status do servidor, nunca do bundle
+**O que é**: `ConsentimentoModal`, `Registro` e `PlanoPage` enviam no `POST /conta/consentimento` a `versaoTermos` / `versaoPrivacidade` lidas do `GET /conta/consentimento/status` ([consentimento.js](src/utils/consentimento.js), `versoesDoStatus`). Fail-closed: sem as duas versões em string não vazia, não há modal nem aceite.
+**`src/config/documentosLegais.js`**: hoje **nenhum componente importa** esse arquivo; só o `termosUsoConteudo.test.js` lê as constantes, como referência da versão dos textos de `/termos` e `/privacidade` no bundle. Não é o que vai no aceite.
+**Regra**: o texto do bundle e a versão do `ConsentimentoService` do backend (repo `finassistant`) andam juntos. O backend sobe a versão primeiro (é ele que passa a pedir o reaceite); o frontend com o texto novo acompanha.
 **Regra de negócio (B6)**: versão desatualizada **não bloqueia** o plano Gratuito (o modal pede o novo aceite sem travar); assinar o Premium exige a versão vigente — o checkout responde **409** sem ela.
 **Travado por**: `termosUsoConteudo.test.js` e `ConsentimentoModal.test.jsx` (POST com a versão exata).
 
@@ -228,10 +229,10 @@ Todo componente sob `pages/Orcamento.jsx` que exibe dado mensal consome `useMesO
 **Por que**: cada leitura resolve uma promise e dispara um novo render, que é quem agenda o próximo `setTimeout`. Avançar N intervalos num único passo não dá ao React a chance de agendar os timers seguintes.
 **Como prevenir**: no teste, um `await act(() => vi.advanceTimersByTimeAsync(INTERVALO))` **por intervalo**. No componente, o efeito de polling depende do contador (`tentativas`) para reagendar a cada rodada, e o limite de tentativas é asserido com valor exato.
 
-### [2026-11-15] Bug no backend: `findLatestByUsuarioId` quebra com dois ou mais consentimentos
-**O que acontece**: a consulta é `@Query ... ORDER BY consentidoEm DESC` devolvendo `Optional`, sem `LIMIT`. Com 2+ linhas de consentimento para o mesmo usuário, o Spring Data lança `IncorrectResultSizeDataAccessException` e `/conta/consentimento/status` responde 500 — que o frontend engole em silêncio (o modal simplesmente não decide nada).
-**Quando aparece**: no primeiro novo aceite, ou seja, em qualquer troca de versão dos documentos legais.
-**Como prevenir**: trocar por `findFirstByUsuarioIdOrderByConsentidoEmDesc` (ou `LIMIT 1`) **antes** de qualquer bump de versão — entra no B6 do backend. Regra geral: consulta que devolve `Optional` sobre relação 1:N precisa de `findFirst`/`LIMIT`, não só de `ORDER BY`.
+### [2026-11-15] Bug no backend (resolvido): `findLatestByUsuarioId` quebrava com dois ou mais consentimentos
+**O que acontecia**: a consulta `ORDER BY consentidoEm DESC` devolvendo `Optional`, sem `LIMIT`, lançava `IncorrectResultSizeDataAccessException` com 2+ consentimentos do mesmo usuário, e `/conta/consentimento/status` respondia 500 no primeiro reaceite.
+**Estado**: **já corrigido no backend** (repo `finassistant`, B6). Não bloqueia mais a troca de versão.
+**Lição que fica**: consulta que devolve `Optional` sobre relação 1:N precisa de `findFirst`/`LIMIT`, não só de `ORDER BY`. No frontend, falha do status conta como "sem status" (sem modal, sem aceite).
 
 ## Configurações do Ambiente
 
@@ -300,3 +301,4 @@ O apex `pondero.com.br` responde 308 para `www`. Canonical, `og:*`, JSON-LD, sit
 - 2026-11-06: rodada branding/privacidade (PRs #18–#21) — registrados em "Padrões do Projeto" os ícones gerados por `scripts/generate-icons.js` e a feature flag de `features.js` (como testar com `vi.resetModules` + `vi.doMock`), e em "Erros Conhecidos" o arquivo estático que não lê a flag (`llms.txt`) e a política de privacidade com infraestrutura desatualizada.
 - 2026-11-14: cobrança Premium (ADR-073 Fase C, PR #25, contrato do fortunai#66) — registrados em "Padrões do Projeto" os prints de PR via harness local + branch órfã `pr-assets/<tema>` e a chave dupla (constante + `/api/features`) dos pagamentos; em "Erros Conhecidos" o polling com fake timers (um `act` por intervalo, `tentativas` nas dependências); em "Configurações do Ambiente" a suíte completa com `--maxWorkers=1 --pool=forks` sem mexer em código durante a execução.
 - 2026-11-15: PR #26 (termos e política v2.0) — registrados em "Padrões do Projeto" a versão dos documentos legais em `documentosLegais.js` (backend sobe primeiro; regra B6: Gratuito não bloqueia, Premium exige a versão vigente com 409 no checkout) e em "Erros Conhecidos" o `findLatestByUsuarioId` que quebra com 2+ consentimentos.
+- 2026-12-13: PR #26 rebaseado sobre o #25 — a entrada de `documentosLegais.js` passa a descrever o estado real (versão do aceite vem do status do servidor; o arquivo só é lido pelo `termosUsoConteudo.test.js`) e o `findLatestByUsuarioId` fica marcado como resolvido no backend.
