@@ -33,6 +33,14 @@ const dia = (valor) => {
 }
 const formatar = (valor) => formatarDataLocal(dia(valor), { day: '2-digit', month: 'long', year: 'numeric' })
 
+// Prazo do reembolso: com offset compara o instante, como o backend (`agora.isBefore(prazo)`),
+// para sumir depois da hora-limite do último dia. Sem offset (backend antigo) segue por dia.
+const dentroDoPrazo = (valor) => {
+  if (!valor) return false
+  const instante = COM_FUSO.test(String(valor)) ? Date.parse(valor) : NaN
+  return Number.isNaN(instante) ? dia(valor) >= hojeLocal() : Date.now() < instante
+}
+
 const MENSAGEM_ERRO_CANCELAR = {
   gateway: 'O Mercado Pago não respondeu. Tente de novo em instantes; nada foi alterado.',
   desabilitado: 'O cancelamento está indisponível no momento. Tente mais tarde.',
@@ -106,7 +114,7 @@ export default function AssinaturaStatus({ onSuccess }) {
   const { status, ciclo, acessoAte, proximaCobrancaEm, reembolsoDisponivelAte, cancelavel } = assinatura
   const rotulo = ROTULO_STATUS[status] ?? { texto: status, cor: 'default' }
   const podeReembolsar = !reembolsoIndisponivel && !assinatura.reembolsoEmProcessamento
-    && Boolean(dia(reembolsoDisponivelAte)) && dia(reembolsoDisponivelAte) >= hojeLocal()
+    && dentroDoPrazo(reembolsoDisponivelAte)
   const mensal = ciclo === CICLOS.MENSAL
   // T-105: PENDENTE aceita o POST /cancelar, mas `cancelavel` continua false; decide pelo status.
   const pendente = status === STATUS.PENDENTE
@@ -138,7 +146,7 @@ export default function AssinaturaStatus({ onSuccess }) {
       const motivo = motivoErroAssinatura(error)
       if (motivo === 'sem-assinatura') {
         setDialogAberto(false)
-        onSuccess?.('Não há assinatura para cancelar.')
+        onSuccess?.(cancelada ? 'Não há reembolso disponível para esta assinatura.' : 'Não há assinatura para cancelar.')
         await carregar()
       } else if (motivo === 'reembolso-indisponivel') {
         setReembolso(false)

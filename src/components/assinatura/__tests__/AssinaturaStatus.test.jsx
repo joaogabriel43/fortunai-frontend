@@ -2,7 +2,7 @@ import React from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { vi, describe, it, expect, beforeEach } from 'vitest'
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { ThemeProvider } from '@mui/material/styles'
 import theme from '../../../theme'
 import AssinaturaStatus from '../AssinaturaStatus'
@@ -32,7 +32,8 @@ const renderStatus = (onSuccess = vi.fn()) => render(
   </ThemeProvider>,
 )
 
-beforeEach(() => vi.clearAllMocks())
+// resetAllMocks, não clearAllMocks: o clear não esvazia as filas de mock*Once.
+beforeEach(() => vi.resetAllMocks())
 
 describe('AssinaturaStatus', () => {
   it('mostra status, próxima cobrança, acesso até e o texto do arrependimento', async () => {
@@ -297,6 +298,41 @@ describe('AssinaturaStatus', () => {
       expect(assinaturaService.cancelar).toHaveBeenCalledTimes(1)
     })
 
+    it('404: avisa que não há reembolso disponível, fecha o diálogo e relê o status', async () => {
+      const onSuccess = vi.fn()
+      assinaturaService.status.mockResolvedValueOnce(canceladaNaJanela).mockResolvedValueOnce(null)
+      assinaturaService.cancelar.mockRejectedValue(erroHttp(404, { erro: 'ASSINATURA_NAO_ENCONTRADA', codigo: 'ASSINATURA_NAO_ENCONTRADA' }))
+      renderStatus(onSuccess)
+      await abrirEConfirmar()
+
+      await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('Não há reembolso disponível para esta assinatura.'))
+      expect(onSuccess).toHaveBeenCalledTimes(1)
+      expect(await screen.findByRole('link', { name: 'Ver planos' })).toBeInTheDocument()
+      expect(assinaturaService.status).toHaveBeenCalledTimes(2)
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    describe('prazo pelo instante, não pelo dia', () => {
+      const prazo = '2026-11-17T10:15:30-03:00'
+      const limite = Date.parse(prazo)
+      afterEach(() => vi.useRealTimers())
+
+      it.each([
+        ['1 ms antes', 1, limite - 1],
+        ['no instante', 0, limite],
+        ['1 ms depois', 0, limite + 1],
+      ])('%s do prazo: %i botão de reembolso', async (_, botoes, agora) => {
+        // Só o Date: setTimeout real mantém o userEvent e o findBy funcionando.
+        vi.useFakeTimers({ toFake: ['Date'] })
+        vi.setSystemTime(agora)
+        assinaturaService.status.mockResolvedValue({ ...canceladaNaJanela, reembolsoDisponivelAte: prazo })
+        renderStatus()
+        expect(await screen.findByText('Cancelada')).toBeInTheDocument()
+        expect(screen.queryAllByRole('button', { name: 'Pedir reembolso' })).toHaveLength(botoes)
+        expect(screen.queryAllByText('Reembolso disponível até')).toHaveLength(botoes)
+      })
+    })
+
     it('erro de rede: mantém o diálogo aberto com a mensagem do reembolso', async () => {
       assinaturaService.status.mockResolvedValue(canceladaNaJanela)
       assinaturaService.cancelar.mockRejectedValue(new Error('Network Error'))
@@ -349,10 +385,17 @@ describe('AssinaturaStatus', () => {
       ['2026-11-14T02:00:00Z', 0],
       ['2026-11-14T23:59:59-03:00', 1],
     ])('reembolsoDisponivelAte %s oferece %i caixa de reembolso', async (prazo, caixas) => {
-      assinaturaService.status.mockResolvedValue({ ...mensalAtiva, reembolsoDisponivelAte: prazo })
-      renderStatus()
-      await userEvent.click(await screen.findByRole('button', { name: 'Cancelar assinatura' }))
-      expect(screen.queryAllByRole('checkbox')).toHaveLength(caixas)
+      // Prazo com offset compara o instante: o relógio fica no mesmo 14/11 do hojeLocal mockado.
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(Date.parse('2026-11-14T12:00:00-03:00'))
+      try {
+        assinaturaService.status.mockResolvedValue({ ...mensalAtiva, reembolsoDisponivelAte: prazo })
+        renderStatus()
+        await userEvent.click(await screen.findByRole('button', { name: 'Cancelar assinatura' }))
+        expect(screen.queryAllByRole('checkbox')).toHaveLength(caixas)
+      } finally {
+        vi.useRealTimers()
+      }
     })
   })
 
@@ -429,6 +472,18 @@ describe('AssinaturaStatus', () => {
       await userEvent.click(screen.getByRole('button', { name: confirmar }))
       expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível cancelar agora. Tente novamente.')
       await waitFor(() => expect(assinaturaService.status).toHaveBeenCalledTimes(2))
+    })
+  })
+
+  // Os dois casos dependem da ordem (Vitest roda os testes de um arquivo em sequência).
+  describe('regressão: fila de mockResolvedValueOnce vazava para o teste seguinte', () => {
+    it('deixa um valor Once sem consumir', () => {
+      assinaturaService.status.mockResolvedValueOnce(mensalAtiva)
+      expect(assinaturaService.status).toHaveBeenCalledTimes(0)
+    })
+
+    it('o teste seguinte começa sem a fila do anterior', () => {
+      expect(assinaturaService.status()).toBeUndefined()
     })
   })
 })
