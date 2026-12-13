@@ -8,7 +8,9 @@ import { lazy } from 'react'
 // entre duas que falham reabriria o loop. Um deploy futuro, passada a janela, ganha
 // o seu reload.
 export const CHAVE_RELOAD_CHUNK = 'pondero:reload-chunk'
-export const JANELA_RELOAD_MS = 10_000
+// 60 s: a janela conta a partir do reload, então tem de cobrir uma carga lenta;
+// com 10 s, carga de mais de 10 s e falha persistente virariam loop de reload.
+export const JANELA_RELOAD_MS = 60_000
 
 // Mensagens de falha de carregamento de módulo por navegador (e do preload do Vite).
 const PADROES_ERRO_CHUNK = [
