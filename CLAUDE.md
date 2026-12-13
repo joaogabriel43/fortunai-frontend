@@ -163,7 +163,7 @@ Todo componente sob `pages/Orcamento.jsx` que exibe dado mensal consome `useMesO
 **Travado por**: `usePagamentosHabilitados.test.js`, `PlanoPagePagamentos.test.jsx`, `ConfiguracoesPage.test.jsx`, `AssinaturaStatus.test.jsx`.
 
 ### [2026-11-15] Padrão: a versão aceita vem do status do servidor, nunca do bundle
-**O que é**: `ConsentimentoModal`, `Registro` e `PlanoPage` enviam no `POST /conta/consentimento` a `versaoTermos` / `versaoPrivacidade` lidas do `GET /conta/consentimento/status` ([consentimento.js](src/utils/consentimento.js), `versoesDoStatus`). Fail-closed: sem as duas versões em string não vazia, não há modal nem aceite.
+**O que é**: `ConsentimentoModal`, `Registro` e `PlanoPage` enviam no `POST /conta/consentimento` a `versaoTermos` / `versaoPrivacidade` lidas do `GET /conta/consentimento/status` ([consentimento.js](src/utils/consentimento.js), `versoesDoStatus`; a `PlanoPage` ainda usa o helper próprio `lerVersoesVigentes`, com a mesma regra). Fail-closed: sem as duas versões em string não vazia, não há modal nem aceite.
 **`src/config/documentosLegais.js`**: hoje **nenhum componente importa** esse arquivo; só o `termosUsoConteudo.test.js` lê as constantes, como referência da versão dos textos de `/termos` e `/privacidade` no bundle. Não é o que vai no aceite.
 **Regra**: o texto do bundle e a versão do `ConsentimentoService` do backend (repo `finassistant`) andam juntos. O backend sobe a versão primeiro (é ele que passa a pedir o reaceite); o frontend com o texto novo acompanha.
 **Regra de negócio (B6)**: versão desatualizada **não bloqueia** o plano Gratuito (o modal pede o novo aceite sem travar); assinar o Premium exige a versão vigente — o checkout responde **409** sem ela.
