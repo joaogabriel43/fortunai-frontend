@@ -45,6 +45,12 @@ const ERRO_VERSAO = { response: { status: 400, data: { erro: 'VERSAO_CONSENTIMEN
 // Espera a busca do status terminar antes de afirmar ausência do modal
 const esperarStatus = () => waitFor(() => expect(api.get).toHaveBeenCalledWith('/conta/consentimento/status'))
 const estabilizar = () => new Promise((r) => setTimeout(r, 50))
+/** Promise controlada pelo teste, para segurar a releitura do status no meio. */
+const adiada = () => {
+  let resolver
+  const promise = new Promise((resolve) => { resolver = resolve })
+  return { promise, resolver }
+}
 
 const aceitar = () => {
   fireEvent.click(screen.getByRole('checkbox'))
@@ -201,25 +207,36 @@ describe('regressão: decisão do aceite pelo status do consentimento (B6, fortu
     expect(api.post).toHaveBeenCalledTimes(1)
   })
 
-  it('400 VERSAO e status relido em 2.1: modal mostra 2.1 e o novo aceite envia 2.1', async () => {
+  // Corrida do 400: o aceite marcado valia para o texto antigo. Durante a releitura do status a caixa
+  // fica desmarcada e "Aceitar" desabilitado; o novo aceite exige marcar de novo sobre o texto 2.1.
+  it('400 VERSAO e status relido em 2.1: durante a releitura o aceite fica desmarcado e travado; depois envia 2.1', async () => {
+    const releitura = adiada()
     api.get
       .mockResolvedValueOnce(status({ consentido: false, pendente: true, versaoTermosAceita: '1.0' }))
-      .mockResolvedValueOnce(status({ consentido: false, pendente: true, versaoTermos: '2.1', versaoPrivacidade: '2.1' }))
+      .mockReturnValueOnce(releitura.promise)
     api.post.mockRejectedValueOnce(ERRO_VERSAO).mockResolvedValueOnce({ data: {} })
     renderApp()
 
     await screen.findByTestId('consentimento-titulo')
     aceitar()
 
+    expect(await screen.findByText(MSG_VERSAO)).toBeInTheDocument()
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
+    // Releitura no ar
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Aceitando…' })).toBeDisabled()
+
+    releitura.resolver(status({ consentido: false, pendente: true, versaoTermos: '2.1', versaoPrivacidade: '2.1' }))
+
     expect(await screen.findByText(/Termos de Uso — versão 2\.1/)).toBeInTheDocument()
     expect(screen.getByText(/Política de Privacidade — versão 2\.1/)).toBeInTheDocument()
     expect(screen.getByText(MSG_VERSAO)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Aceitar e continuar' })).toBeDisabled())
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(api.post).toHaveBeenCalledTimes(1)
 
-    // Desmarcar o aceite no 400 é do modal do PR #25 (testado lá); aqui só garante o checkbox marcado
-    const checkbox = screen.getByRole('checkbox')
-    if (!checkbox.checked) fireEvent.click(checkbox)
-    await waitFor(() => expect(screen.getByRole('button', { name: /aceitar/i })).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: /aceitar/i }))
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Aceitar e continuar' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
     expect(api.post).toHaveBeenLastCalledWith('/conta/consentimento', { versaoTermos: '2.1', versaoPrivacidade: '2.1' })
     await waitFor(() => expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument())
@@ -269,5 +286,68 @@ describe('regressão: decisão do aceite pelo status do consentimento (B6, fortu
     resolverA(status({ consentido: false, pendente: true }))
     await estabilizar()
     expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
+  })
+
+  it('troca de usuário durante a releitura do 400: a resposta do usuário anterior é descartada', async () => {
+    const releituraA = adiada()
+    api.get
+      .mockResolvedValueOnce(status({ consentido: false, pendente: true }))
+      .mockReturnValueOnce(releituraA.promise)
+      .mockResolvedValueOnce(status({ consentido: true, pendente: false }))
+    api.post.mockRejectedValueOnce(ERRO_VERSAO)
+    auth.user = { id: 'user-A' }
+    const { rerender } = renderApp()
+
+    await screen.findByTestId('consentimento-titulo')
+    aceitar()
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
+
+    auth.user = { id: 'user-B' }
+    rerender(arvore())
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(3))
+    await estabilizar()
+
+    releituraA.resolver(status({ consentido: false, pendente: true }))
+    await estabilizar()
+    expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
+  })
+
+  it('logout durante a releitura do 400: a resposta não reabre o modal', async () => {
+    const releituraA = adiada()
+    api.get
+      .mockResolvedValueOnce(status({ consentido: false, pendente: true }))
+      .mockReturnValueOnce(releituraA.promise)
+    api.post.mockRejectedValueOnce(ERRO_VERSAO)
+    const { rerender } = renderApp()
+
+    await screen.findByTestId('consentimento-titulo')
+    aceitar()
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2))
+
+    auth.user = null
+    rerender(arvore())
+    await waitFor(() => expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument())
+
+    releituraA.resolver(status({ consentido: false, pendente: true }))
+    await estabilizar()
+    expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['status sem as versões', () => api.get.mockResolvedValueOnce({ data: { consentido: false, pendente: true } })],
+    ['GET com 500', () => api.get.mockRejectedValueOnce({ response: { status: 500, data: {} } })],
+  ])('releitura do 400 sem status válido (%s): mensagem genérica, nada de "versão vigente"', async (_nome, releitura) => {
+    api.get.mockResolvedValueOnce(status({ consentido: false, pendente: true }))
+    releitura()
+    api.post.mockRejectedValueOnce(ERRO_VERSAO)
+    renderApp()
+
+    await screen.findByTestId('consentimento-titulo')
+    aceitar()
+
+    expect(await screen.findByText(MSG_GENERICA)).toBeInTheDocument()
+    expect(screen.queryByText(MSG_VERSAO)).not.toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(api.post).toHaveBeenCalledTimes(1)
   })
 })

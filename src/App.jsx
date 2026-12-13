@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -76,8 +76,11 @@ export function AppContent({ children }) {
     // Um estado só: pendência e versões vêm sempre da mesma resposta do status
     const [consentimento, setConsentimento] = useState(null);
     const userId = user?.id;
+    // Dono do status na tela: a releitura do 400 só grava se ainda for o mesmo usuário
+    const userIdAtual = useRef(userId);
 
     useEffect(() => {
+        userIdAtual.current = userId;
         setConsentimento(null);
         if (!userId) return;
         // Resposta atrasada do usuário anterior (troca de conta) é descartada
@@ -87,9 +90,16 @@ export function AppContent({ children }) {
     }, [userId]);
 
     // 400 VERSAO_CONSENTIMENTO_INVALIDA: relê o status. Devolve a promise para o modal esperar a releitura.
-    // ponytail: sem o ignore do efeito — releitura que termina após logout/login grava o status anterior
-    // até o efeito do novo usuário corrigir; guardar o userId da chamada se isso incomodar.
-    const recarregarStatus = () => buscarStatusConsentimento().then(s => { if (s) setConsentimento(s); });
+    // Resposta de outro usuário (logout ou troca de conta no meio) é descartada. Sem status válido
+    // a promise rejeita: o modal mostra o erro genérico em vez de fingir que a versão foi atualizada.
+    const recarregarStatus = () => {
+        const doPedido = userId;
+        return buscarStatusConsentimento().then(s => {
+            if (userIdAtual.current !== doPedido) return;
+            if (!s) throw new Error('Status do consentimento indisponível');
+            setConsentimento(s);
+        });
+    };
 
     const consentimentoPendente = consentimento?.pendente === true;
     // Modal só aparece em rotas que não sejam as páginas legais/auth
