@@ -1,0 +1,13 @@
+[servidor] agora servindo f108-r2-A
+[r2-depois-semsw] index carregado (build A): http://localhost:4821/theme-init.js http://localhost:4821/assets/index-DoSTPyaW.js http://localhost:4821/registerSW.js
+[servidor] agora servindo f108-r2-B
+[r2-depois-semsw] navegação client-side para /termos (chunk lazy ainda não carregado)
+[r2-depois-semsw] erros no console: [
+ "Failed to load resource: the server responded with a status of 404 (Not Found)"
+]
+[r2-depois-semsw] recargas de documento após a navegação: 1
+[r2-depois-semsw] guarda no sessionStorage: 1797199793738
+[r2-depois-semsw] index final: http://localhost:4821/theme-init.js http://localhost:4821/assets/index-DT6uszvY.js http://localhost:4821/registerSW.js
+[r2-depois-semsw] ErrorBoundary ("Algo deu errado") visível: false
+[r2-depois-semsw] página Termos visível: true
+[r2-depois-semsw] print: C:\Users\joaoz\AppData\Local\Temp\claude\s\470360961506\scratchpad\f108-r2-depois-semsw.png
