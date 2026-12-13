@@ -41,7 +41,16 @@ export function AuthProvider({ children }) {
             setToken(existingToken);
             api.get('/auth/me')
                 .then(response => {
-                    setUser(response.data);
+                    // A sessão pode ter caído enquanto o /auth/me voava (204 do
+                    // RedefinirSenha, logout em outra aba): sem token no storage, não
+                    // ressuscita o usuário e derruba também o token em memória, senão
+                    // o ProtectedRoute renderiza o Layout com user nulo.
+                    if (getStoredToken()) {
+                        setUser(response.data);
+                    } else {
+                        setUser(null);
+                        setToken(null);
+                    }
                 })
                 .catch(() => {
                     localStorage.removeItem('authToken');
@@ -93,18 +102,25 @@ export function AuthProvider({ children }) {
         return data;
     }, [navigate, authLogout]);
 
+    // Derruba só a sessão em memória, sem navegar. Usado também pelo
+    // RedefinirSenha: no 204 o backend já revogou as sessões e a tela de
+    // sucesso precisa continuar de pé até o redirecionamento.
+    const encerrarSessaoLocal = useCallback(() => {
+        setUser(null);
+        setToken(null);
+        try { delete api.defaults.headers.common['Authorization']; } catch (_) {}
+    }, []);
+
     // F-01: assíncrono de propósito. A sessão em memória cai imediatamente, mas
     // só navegamos para /login depois que o Cache Storage do usuário anterior
     // foi destruído — antes, a limpeza era uma promise solta e a próxima conta
     // podia logar com o cache da anterior ainda de pé. `authLogout` nunca
     // rejeita e tem teto de tempo próprio, então isto não trava a UI.
     const logout = useCallback(async () => {
-        setUser(null);
-        setToken(null);
-        try { delete api.defaults.headers.common['Authorization']; } catch (_) {}
+        encerrarSessaoLocal();
         await authLogout();
         navigate('/login');
-    }, [navigate]);
+    }, [navigate, encerrarSessaoLocal]);
 
     const updateUser = useCallback((partial) => {
         if (partial && typeof partial === 'object' && !Array.isArray(partial)) {
@@ -124,9 +140,10 @@ export function AuthProvider({ children }) {
         loading,
         login,
         logout,
+        encerrarSessaoLocal,
         updateUser,
         isAuthenticated: sessaoValida(token)
-    }), [user, token, loading, login, logout, updateUser]);
+    }), [user, token, loading, login, logout, encerrarSessaoLocal, updateUser]);
 
     return (
         <AuthContext.Provider value={value}>

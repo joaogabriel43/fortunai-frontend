@@ -17,6 +17,8 @@ import { lazyComRetry } from './utils/lazyComRetry';
 const LandingPage             = lazyComRetry(() => import('./pages/LandingPage'));
 const LoginPage               = lazyComRetry(() => import('./pages/LoginPage'));
 const Registro                = lazyComRetry(() => import('./pages/Registro'));
+const EsqueciSenha            = lazyComRetry(() => import('./pages/EsqueciSenha'));
+const RedefinirSenha          = lazyComRetry(() => import('./pages/RedefinirSenha'));
 const Dashboard               = lazyComRetry(() => import('./pages/Dashboard'));
 const Chat                    = lazyComRetry(() => import('./pages/Chat'));
 const Orcamento               = lazyComRetry(() => import('./pages/Orcamento'));
@@ -40,7 +42,9 @@ const PoliticaPrivacidadePage = lazyComRetry(() => import('./pages/PoliticaPriva
  * - Páginas legais (usuário precisa conseguir LER antes de aceitar)
  * - Páginas públicas de auth (sem sessão ativa ainda)
  */
-const ROTAS_SEM_MODAL = ['/termos', '/privacidade', '/login', '/registrar', '/status'];
+const ROTAS_SEM_MODAL = [
+    '/termos', '/privacidade', '/login', '/registrar', '/esqueci-senha', '/redefinir-senha', '/status',
+];
 
 /** Rota que só existe com os pagamentos liberados (constante + /api/features, ADR-073). */
 function SoComPagamentos({ children }) {
@@ -108,6 +112,8 @@ function App() {
                         <Route path="/" element={<HomeRoute landing={<LandingPage />} />} />
                         <Route path="/login" element={<LoginPage />} />
                         <Route path="/registrar" element={<Registro />} />
+                        <Route path="/esqueci-senha" element={<EsqueciSenha />} />
+                        <Route path="/redefinir-senha" element={<RedefinirSenha />} />
                         <Route path="/status" element={<StatusPage />} />
                         <Route path="/termos" element={<TermosUsoPage />} />
                         <Route path="/privacidade" element={<PoliticaPrivacidadePage />} />

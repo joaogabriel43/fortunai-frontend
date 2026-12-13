@@ -128,7 +128,11 @@ describe('regressão: chunk antigo após deploy', () => {
   it('todas as páginas do App.jsx passam pelo lazyComRetry (nenhum lazy() cru)', () => {
     const app = readFileSync(resolve(cwd(), 'src/App.jsx'), 'utf8')
 
+    const imports = app.match(/\bimport\(/g) ?? []
+    const envolvidos = app.match(/lazyComRetry\(\(\) => import\(/g) ?? []
+
     expect(app.match(/\blazy\(/g)).toBeNull()
-    expect(app.match(/lazyComRetry\(\(\) => import\(/g)).toHaveLength(20)
+    expect(imports.length).toBeGreaterThan(0)
+    expect(envolvidos.length).toBe(imports.length)
   })
 })

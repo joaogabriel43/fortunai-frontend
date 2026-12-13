@@ -34,11 +34,15 @@ describe('regressão: chunk antigo após deploy', () => {
   })
 
   describe('Cache-Control', () => {
-    it('assets com hash são imutáveis', () => {
-      expect(cacheControl('/assets/Questionario-abc123.js')).toEqual([
-        'public, max-age=31536000, immutable',
-      ])
-    })
+    // Os headers da Vercel valem também para o 404: um `immutable` em /assets/
+    // faria o navegador guardar por 1 ano o 404 de um chunk pedido antes do deploy
+    // terminar. Os assets ficam com o cache padrão da Vercel.
+    it.each(['/assets/Questionario-abc123.js', '/assets/naoexiste.js'])(
+      '%s não recebe immutable',
+      (caminho) => {
+        expect(cacheControl(caminho).filter((v) => /immutable/i.test(v))).toEqual([])
+      },
+    )
 
     it.each(['/', '/index.html', '/sw.js', '/questionario', '/registerSW.js', '/manifest.webmanifest'])(
       '%s sempre revalida (nunca fica preso no cache do navegador)',
@@ -48,11 +52,9 @@ describe('regressão: chunk antigo após deploy', () => {
     )
   })
 
+  // A denylist de /assets/ é testada por comportamento em
+  // src/pwa/__tests__/navigateFallbackDenylist.test.js.
   describe('service worker (vite.config.js)', () => {
-    it('navegação para /assets/ não cai no navigateFallback', () => {
-      expect(lerTexto('vite.config.js')).toContain('/^\\/assets\\//')
-    })
-
     it('limpa precache de versões antigas e assume o controle na hora', () => {
       const config = lerTexto('vite.config.js')
       expect(config).toContain("registerType: 'autoUpdate'")

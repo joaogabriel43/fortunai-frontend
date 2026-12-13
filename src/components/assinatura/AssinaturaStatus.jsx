@@ -33,6 +33,14 @@ const dia = (valor) => {
 }
 const formatar = (valor) => formatarDataLocal(dia(valor), { day: '2-digit', month: 'long', year: 'numeric' })
 
+// Prazo do reembolso: com offset compara o instante, como o backend (`agora.isBefore(prazo)`),
+// para sumir depois da hora-limite do último dia. Sem offset (backend antigo) segue por dia.
+const dentroDoPrazo = (valor) => {
+  if (!valor) return false
+  const instante = COM_FUSO.test(String(valor)) ? Date.parse(valor) : NaN
+  return Number.isNaN(instante) ? dia(valor) >= hojeLocal() : Date.now() < instante
+}
+
 const MENSAGEM_ERRO_CANCELAR = {
   gateway: 'O Mercado Pago não respondeu. Tente de novo em instantes; nada foi alterado.',
   desabilitado: 'O cancelamento está indisponível no momento. Tente mais tarde.',
@@ -105,14 +113,17 @@ export default function AssinaturaStatus({ onSuccess }) {
 
   const { status, ciclo, acessoAte, proximaCobrancaEm, reembolsoDisponivelAte, cancelavel } = assinatura
   const rotulo = ROTULO_STATUS[status] ?? { texto: status, cor: 'default' }
-  const podeReembolsar = !reembolsoIndisponivel
-    && Boolean(dia(reembolsoDisponivelAte)) && dia(reembolsoDisponivelAte) >= hojeLocal()
+  const podeReembolsar = !reembolsoIndisponivel && !assinatura.reembolsoEmProcessamento
+    && dentroDoPrazo(reembolsoDisponivelAte)
   const mensal = ciclo === CICLOS.MENSAL
   // T-105: PENDENTE aceita o POST /cancelar, mas `cancelavel` continua false; decide pelo status.
   const pendente = status === STATUS.PENDENTE
+  // F-107: CANCELADA dentro da janela ainda aceita o reembolso (mesmo POST, contrato 2.1).
+  // Segue o campo, não o status: a PENDENTE cancelada vem com `reembolsoDisponivelAte` nulo.
+  const cancelada = status === STATUS.CANCELADA
 
   const abrirDialog = () => {
-    setReembolso(false)
+    setReembolso(cancelada)
     setErroCancelar(null)
     setReembolsoIndisponivel(false)
     setDialogAberto(true)
@@ -135,18 +146,24 @@ export default function AssinaturaStatus({ onSuccess }) {
       const motivo = motivoErroAssinatura(error)
       if (motivo === 'sem-assinatura') {
         setDialogAberto(false)
-        onSuccess?.('Não há assinatura para cancelar.')
+        onSuccess?.(cancelada ? 'Não há reembolso disponível para esta assinatura.' : 'Não há assinatura para cancelar.')
         await carregar()
       } else if (motivo === 'reembolso-indisponivel') {
         setReembolso(false)
         setReembolsoIndisponivel(true)
-        setErroCancelar('O prazo de 7 dias para reembolso terminou. Você ainda pode cancelar sem reembolso.')
+        setErroCancelar(cancelada
+          ? 'O prazo de 7 dias para reembolso terminou.'
+          : 'O prazo de 7 dias para reembolso terminou. Você ainda pode cancelar sem reembolso.')
+        // Contrato 4.4: o 409 relê o status.
+        carregar()
       } else if (motivo === 'limite') {
         setErroCancelar(mensagemLimite(error, MENSAGEM_ERRO_CANCELAR.limite))
       } else if (motivo === 'conflito-versao') {
         // 409 sem `codigo` (lock otimista): a assinatura mudou; relê e deixa tentar de novo.
         setErroCancelar(MENSAGEM_ERRO_CANCELAR.erro)
         carregar()
+      } else if (cancelada && motivo === 'erro') {
+        setErroCancelar('Não foi possível pedir o reembolso agora. Tente novamente.')
       } else {
         setErroCancelar(MENSAGEM_ERRO_CANCELAR[motivo] ?? MENSAGEM_ERRO_CANCELAR.erro)
       }
@@ -165,6 +182,7 @@ export default function AssinaturaStatus({ onSuccess }) {
       <Box sx={(t) => ({ borderTop: `1px solid ${t.palette.lines.subtle}`, mt: '8px' })}>
         {proximaCobrancaEm && <Linha rotulo="Próxima cobrança" valor={formatar(proximaCobrancaEm)} />}
         {acessoAte && <Linha rotulo="Acesso até" valor={formatar(acessoAte)} />}
+        {cancelada && podeReembolsar && <Linha rotulo="Reembolso disponível até" valor={formatar(reembolsoDisponivelAte)} />}
       </Box>
 
       {/* `reembolsoEmProcessamento`: nome confirmado em fortunai#66. */}
@@ -180,27 +198,29 @@ export default function AssinaturaStatus({ onSuccess }) {
         Premium termina na hora.
       </Typography>
 
-      {(cancelavel || pendente) && (
+      {(cancelavel || pendente || (cancelada && podeReembolsar)) && (
         <Button variant="outlined" color="error" onClick={abrirDialog} sx={{ mt: '16px', textTransform: 'none' }}>
-          {pendente ? 'Desistir do pagamento pendente' : 'Cancelar assinatura'}
+          {pendente ? 'Desistir do pagamento pendente' : cancelada ? 'Pedir reembolso' : 'Cancelar assinatura'}
         </Button>
       )}
 
       <Dialog open={dialogAberto} onClose={() => !cancelando && setDialogAberto(false)} maxWidth="xs" fullWidth>
         <DialogTitle>
           <Typography variant="h6" component="span">
-            {pendente ? 'Desistir do pagamento pendente?' : 'Cancelar assinatura?'}
+            {pendente ? 'Desistir do pagamento pendente?' : cancelada ? 'Pedir reembolso?' : 'Cancelar assinatura?'}
           </Typography>
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary">
             {pendente && 'O link de pagamento deixa de valer. Você pode assinar de novo quando quiser.'}
-            {!pendente && podeReembolsar && reembolso && 'A assinatura é cancelada com reembolso e o acesso Premium termina agora.'}
-            {!pendente && !(podeReembolsar && reembolso) && (mensal
+            {cancelada && podeReembolsar
+              && `Reembolso disponível até ${formatar(reembolsoDisponivelAte)}. O acesso Premium termina agora e o valor volta pelo mesmo meio de pagamento.`}
+            {!pendente && !cancelada && podeReembolsar && reembolso && 'A assinatura é cancelada com reembolso e o acesso Premium termina agora.'}
+            {!pendente && !cancelada && !(podeReembolsar && reembolso) && (mensal
               ? `As cobranças param. Você mantém o Premium até ${formatar(acessoAte)}.`
               : `A assinatura não será renovada. Você mantém o Premium até ${formatar(acessoAte)}.`)}
           </Typography>
-          {!pendente && podeReembolsar && (
+          {!pendente && !cancelada && podeReembolsar && (
             <FormControlLabel
               sx={{ mt: '12px', alignItems: 'flex-start' }}
               control={<Checkbox checked={reembolso} onChange={(e) => setReembolso(e.target.checked)} sx={{ mt: '-6px' }} />}
@@ -216,17 +236,17 @@ export default function AssinaturaStatus({ onSuccess }) {
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDialogAberto(false)} disabled={cancelando} sx={{ textTransform: 'none' }}>
-            {pendente ? 'Voltar' : 'Manter assinatura'}
+            {pendente || cancelada ? 'Voltar' : 'Manter assinatura'}
           </Button>
           <Button
             color="error"
             variant="contained"
             onClick={confirmarCancelamento}
-            disabled={cancelando}
+            disabled={cancelando || (cancelada && !podeReembolsar)}
             startIcon={cancelando ? <CircularProgress size={16} color="inherit" /> : null}
             sx={{ textTransform: 'none' }}
           >
-            {pendente ? 'Confirmar desistência' : 'Confirmar cancelamento'}
+            {pendente ? 'Confirmar desistência' : cancelada ? 'Confirmar reembolso' : 'Confirmar cancelamento'}
           </Button>
         </DialogActions>
       </Dialog>

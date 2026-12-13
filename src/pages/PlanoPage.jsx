@@ -77,8 +77,9 @@ const MENSAGEM_ERRO_ASSINATURA = {
 }
 
 // 409 CHECKOUT_EM_ANDAMENTO (fortunai#81): repetições automáticas do POST antes de desistir.
-// O POST conta no limite de 5 por hora do backend, por isso o teto é baixo.
-const MAX_REPETICOES_CHECKOUT = 3
+// O POST conta no limite de 5 por hora do backend, por isso o teto é baixo: 3 tentativas
+// por clique (F-107), para sobrar margem a um segundo clique na mesma hora.
+const MAX_REPETICOES_CHECKOUT = 2
 
 const estiloBotao = { borderRadius: '10px', textTransform: 'none', fontWeight: 700, py: 1.2 }
 
