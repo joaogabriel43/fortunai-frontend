@@ -497,22 +497,37 @@ describe('contrato T-105 (fortunai#81): 409 CHECKOUT_EM_ANDAMENTO repete o POST'
     expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
   })
 
-  it('no máximo 3 repetições automáticas; depois, mensagem neutra e botões de volta', async () => {
-    assinaturaService.iniciar.mockRejectedValue(emAndamento('3'))
-    await primeiroPostRecusado(emAndamento('3'))
+  describe('regressão: 4 tentativas de checkout por clique gastavam quase todo o limite de 5 por hora (F-107)', () => {
+    it('no máximo 2 repetições automáticas (3 tentativas); depois, mensagem neutra e botões de volta', async () => {
+      assinaturaService.iniciar.mockRejectedValue(emAndamento('3'))
+      await primeiroPostRecusado(emAndamento('3'))
 
-    await avancar(3000)
-    await avancar(3000)
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    await avancar(3000)
-    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(4)
-    expect(screen.getByRole('alert')).toHaveTextContent(MENSAGEM_NEUTRA)
-    expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
-    expect(screen.getByRole('button', { name: MENSAL })).toBeEnabled()
+      await avancar(3000)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      await avancar(3000)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(3)
+      expect(screen.getByRole('alert')).toHaveTextContent(MENSAGEM_NEUTRA)
+      expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
+      expect(screen.getByRole('button', { name: MENSAL })).toBeEnabled()
 
-    await avancar(60000)
-    expect(assinaturaService.iniciar).toHaveBeenCalledTimes(4)
-    expect(assign).toHaveBeenCalledTimes(0)
+      await avancar(60000)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(3)
+      expect(assign).toHaveBeenCalledTimes(0)
+    })
+
+    it('retry-after acima de 10 s espera só 10 s entre as tentativas', async () => {
+      assinaturaService.iniciar.mockRejectedValue(emAndamento('60'))
+      await primeiroPostRecusado(emAndamento('60'))
+
+      await avancar(9999)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+      await avancar(1)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+      await avancar(10000)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(3)
+      expect(screen.getByRole('alert')).toHaveTextContent(MENSAGEM_NEUTRA)
+    })
   })
 
   it('voltar pelo bfcache durante a espera cancela a repetição e solta os botões', async () => {
