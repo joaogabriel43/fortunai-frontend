@@ -187,13 +187,15 @@ function BotoesAssinatura({ isPremium, ofertas, recarregar }) {
       if (motivo === 'checkout-em-andamento' && repeticao < MAX_REPETICOES_CHECKOUT) {
         // Outro pedido do mesmo usuário está criando o checkout: sem erro na tela, os botões
         // seguem presos e girando, e o POST se repete depois do Retry-After.
+        // Defesa: nunca duas cadeias de repetição ao mesmo tempo.
+        cancelarEspera()
         esperaRef.current = setTimeout(() => {
           esperaRef.current = null
           if (montadoRef.current) assinar(ciclo, jaAceitou, repeticao + 1)
         }, esperaCheckoutEmAndamento(error))
         return
       }
-      if (motivo === 'checkout-substituido' || motivo === 'conflito-versao') {
+      if (motivo === 'checkout-substituido' || motivo === 'conflito-versao' || motivo === 'conflito') {
         // O estado mudou no backend: relê o plano. Falha na releitura não muda a mensagem.
         Promise.resolve().then(() => recarregar?.()).catch(() => {})
       }

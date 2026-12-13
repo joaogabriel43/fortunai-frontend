@@ -89,11 +89,11 @@ const segundosRetryAfter = (error) => {
 
 /**
  * Espera antes de repetir o POST depois do 409 CHECKOUT_EM_ANDAMENTO: o `retry-after`
- * (piso de 1 s), ou 3 s quando ele falta ou não é legível.
+ * (piso de 1 s, teto de 10 s), ou 3 s quando ele falta ou não é legível.
  */
 export const esperaCheckoutEmAndamento = (error) => {
   const segundos = segundosRetryAfter(error)
-  return segundos === null ? 3000 : Math.max(segundos, 1) * 1000
+  return segundos === null ? 3000 : Math.min(Math.max(segundos, 1), 10) * 1000
 }
 
 /** Texto do 429 sem `retry-after` legível; o mesmo no checkout e no cancelamento. */

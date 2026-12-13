@@ -121,6 +121,8 @@ describe('esperaCheckoutEmAndamento', () => {
     [2, 2000],
     // Piso de 1 s: um "0" não pode virar POST em rajada.
     ['0', 1000],
+    // Teto de 10 s: um Retry-After exagerado não prende o botão.
+    ['3600', 10000],
     // Sem header legível, 3 s (o valor fixo do backend).
     [undefined, 3000],
     ['', 3000],

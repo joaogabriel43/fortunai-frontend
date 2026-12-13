@@ -290,6 +290,24 @@ describe('AssinaturaStatus', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     })
 
+    it('pagamento aprovado antes de confirmar: a mensagem vem do DTO (cancelamento simples da ATIVA)', async () => {
+      const onSuccess = vi.fn()
+      const canceladaComAcesso = {
+        ...pendente, status: 'CANCELADA', acessoAte: '2027-01-10T23:59:59-03:00',
+      }
+      assinaturaService.status
+        .mockResolvedValueOnce(pendente)
+        .mockResolvedValueOnce(canceladaComAcesso)
+      assinaturaService.cancelar.mockResolvedValue(canceladaComAcesso)
+      renderStatus(onSuccess)
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Desistir do pagamento pendente' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Confirmar desistência' }))
+      await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
+      expect(onSuccess).toHaveBeenCalledWith('Assinatura cancelada.')
+      expect(await screen.findByText('10 de janeiro de 2027')).toBeInTheDocument()
+    })
+
     it('assinatura ATIVA não mostra a opção de desistir', async () => {
       assinaturaService.status.mockResolvedValue(mensalAtiva)
       renderStatus()

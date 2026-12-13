@@ -577,7 +577,9 @@ describe('contrato T-105 (fortunai#81): 409 que pedem reler o estado', () => {
     expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
   })
 
-  it('ASSINATURA_VIGENTE com `codigo`: mantém a mensagem de assinatura em vigor', async () => {
+  it('ASSINATURA_VIGENTE com `codigo`: relê o plano e mantém a mensagem de assinatura em vigor', async () => {
+    const recarregar = vi.fn().mockResolvedValue(undefined)
+    comRecarregar(recarregar)
     assinaturaService.iniciar.mockRejectedValue(
       erroHttp(409, { status: 409, erro: 'ASSINATURA_VIGENTE', codigo: 'ASSINATURA_VIGENTE' }),
     )
@@ -585,6 +587,7 @@ describe('contrato T-105 (fortunai#81): 409 que pedem reler o estado', () => {
     await userEvent.click(await botaoPronto(ANUAL))
     expect(await screen.findByRole('alert'))
       .toHaveTextContent('Você já tem uma assinatura em vigor. Veja os detalhes em Configurações > Conta.')
+    expect(recarregar).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -124,7 +124,9 @@ export default function AssinaturaStatus({ onSuccess }) {
     try {
       const atualizada = await assinaturaService.cancelar(!pendente && podeReembolsar && reembolso)
       setDialogAberto(false)
-      onSuccess?.(pendente ? 'Pagamento pendente cancelado.' : mensagemCancelada(atualizada))
+      // Pagamento aprovado entre abrir o diálogo e confirmar: o backend cancela a ATIVA e
+      // devolve `acessoAte`; a mensagem segue o que de fato aconteceu.
+      onSuccess?.(pendente && !atualizada?.acessoAte ? 'Pagamento pendente cancelado.' : mensagemCancelada(atualizada))
       // O 200 traz o mesmo DTO do GET; sem corpo, relê. Na PENDENTE relê sempre: o
       // pagamento pode ter sido aprovado antes do cancelamento chegar (contrato 3.4).
       if (atualizada?.status && !pendente) setAssinatura(atualizada)
