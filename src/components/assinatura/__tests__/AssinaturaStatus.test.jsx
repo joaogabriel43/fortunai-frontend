@@ -171,6 +171,14 @@ describe('AssinaturaStatus', () => {
     })
   })
 
+  it('prazo sem fuso no dia de hoje (14/11) ainda oferece o reembolso', async () => {
+    // Borda `>=` de dentroDoPrazo: o dia do prazo é hoje (hojeLocal mockado em 14/11).
+    assinaturaService.status.mockResolvedValue({ ...mensalAtiva, reembolsoDisponivelAte: '2026-11-14' })
+    renderStatus()
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar assinatura' }))
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(1)
+  })
+
   it('fora dos 7 dias não oferece o reembolso', async () => {
     assinaturaService.status.mockResolvedValue({ ...mensalAtiva, reembolsoDisponivelAte: '2026-11-13' })
     renderStatus()
@@ -317,6 +325,8 @@ describe('AssinaturaStatus', () => {
       const limite = Date.parse(prazo)
       afterEach(() => vi.useRealTimers())
 
+      // O hojeLocal mockado fica em 14/11 e o Date falso em 17/11 de propósito: o caminho com fuso
+      // ignora hojeLocal, então a divergência prova que a decisão vem do instante e não do dia.
       it.each([
         ['1 ms antes', 1, limite - 1],
         ['no instante', 0, limite],
