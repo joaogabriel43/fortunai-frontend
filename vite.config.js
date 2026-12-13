@@ -47,7 +47,14 @@ export default defineConfig({
         // robots.txt, sitemap.xml e llms.txt sao arquivos estaticos para crawlers:
         // sem a denylist, um navegador com o SW ativo cairia no navigateFallback
         // (index.html) ao abrir essas URLs diretamente.
-        navigateFallbackDenylist: [/^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/llms\.txt$/]
+        // F-108: /assets/ fora do fallback — chunk inexistente tem de dar 404, nunca index.html.
+        navigateFallbackDenylist: [/^\/assets\//, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/llms\.txt$/],
+        // F-108: o autoUpdate já gera esses três; explícitos aqui para o teste travar.
+        // A versão nova assume na hora e limpa o precache antigo; o chunk velho que a
+        // aba aberta ainda pedir cai no reload único de src/utils/lazyComRetry.js.
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true
       }
     })
   ],
