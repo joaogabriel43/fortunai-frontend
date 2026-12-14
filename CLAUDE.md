@@ -221,6 +221,12 @@ Todo componente sob `pages/Orcamento.jsx` que exibe dado mensal consome `useMesO
 **Por que**: cada leitura resolve uma promise e dispara um novo render, que é quem agenda o próximo `setTimeout`. Avançar N intervalos num único passo não dá ao React a chance de agendar os timers seguintes.
 **Como prevenir**: no teste, um `await act(() => vi.advanceTimersByTimeAsync(INTERVALO))` **por intervalo**. No componente, o efeito de polling depende do contador (`tentativas`) para reagendar a cada rodada, e o limite de tentativas é asserido com valor exato.
 
+### [2026-12-13] Erro: tela quebra para quem tinha a versão anterior aberta depois de um deploy (F-108)
+**O que aconteceu**: depois do deploy do #25, quem estava com a versão anterior caiu no "Algo deu errado" em `/questionario` ("Failed to fetch dynamically imported module" + "Expected a JavaScript module script but the server responded with text/html").
+**Por que**: o rewrite do SPA no `vercel.json` servia `index.html` com status 200 para qualquer `/assets/*` que não existisse mais, e o código antigo pedia arquivos de tela com hash que o deploy novo já tinha trocado.
+**Como prevenir**: (1) o rewrite do SPA exclui `/assets/` (`/((?!assets/).*)`), e `/^\/assets\//` fica no `navigateFallbackDenylist` do service worker; (2) os headers do `vercel.json` também valem para o 404, então nunca pôr `immutable` num caminho que pode dar 404; (3) todo `lazy` passa por `lazyComRetry` ([lazyComRetry.js](src/utils/lazyComRetry.js)), que recarrega a página uma vez; a guarda contra loop é um horário no `sessionStorage` com janela contada a partir do recarregamento (60 s, para cobrir carga lenta), nunca um flag apagado no sucesso.
+**Travado por**: `lazyComRetry.test.jsx` (conta os `import(` do `App.jsx` contra os `lazyComRetry(() => import(`), `deployCache.test.js` e `navigateFallbackDenylist.test.js`.
+
 ## Configurações do Ambiente
 
 ### [2026-11-14] Suíte completa: `--maxWorkers=1 --pool=forks`, sem mexer em nada durante a execução
@@ -287,3 +293,4 @@ O apex `pondero.com.br` responde 308 para `www`. Canonical, `og:*`, JSON-LD, sit
 - 2026-11-06: identidade visual provisória — favicon, ícones do PWA e apple-touch-icon agora são o "P" do Pondero gerado por `scripts/generate-icons.js` (tokens de `theme.js`); `vite.svg` removido; travado por `identidadeVisual.test.js`.
 - 2026-11-06: rodada branding/privacidade (PRs #18–#21) — registrados em "Padrões do Projeto" os ícones gerados por `scripts/generate-icons.js` e a feature flag de `features.js` (como testar com `vi.resetModules` + `vi.doMock`), e em "Erros Conhecidos" o arquivo estático que não lê a flag (`llms.txt`) e a política de privacidade com infraestrutura desatualizada.
 - 2026-11-14: cobrança Premium (ADR-073 Fase C, PR #25, contrato do fortunai#66) — registrados em "Padrões do Projeto" os prints de PR via harness local + branch órfã `pr-assets/<tema>` e a chave dupla (constante + `/api/features`) dos pagamentos; em "Erros Conhecidos" o polling com fake timers (um `act` por intervalo, `tentativas` nas dependências); em "Configurações do Ambiente" a suíte completa com `--maxWorkers=1 --pool=forks` sem mexer em código durante a execução.
+- 2026-12-13: F-108 (PR #42) — registrado em "Erros Conhecidos" o arquivo de tela que falta depois de um deploy (rewrite do SPA sem `/assets/`, sem `immutable` em caminho que pode dar 404, guarda de recarregamento por horário com janela).
