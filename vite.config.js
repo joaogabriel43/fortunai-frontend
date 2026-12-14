@@ -48,7 +48,13 @@ export default defineConfig({
         // Rotas que nunca caem no navigateFallback (index.html do precache):
         // arquivos estaticos de SEO e as paginas de recuperacao de senha.
         // Lista e motivos em src/pwa/navigateFallbackDenylist.js.
-        navigateFallbackDenylist
+        navigateFallbackDenylist,
+        // F-108: o autoUpdate já gera esses três; explícitos aqui para o teste travar.
+        // A versão nova assume na hora e limpa o precache antigo; o chunk velho que a
+        // aba aberta ainda pedir cai no reload único de src/utils/lazyComRetry.js.
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true
       }
     })
   ],

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -12,29 +12,30 @@ import CookieConsentBanner from './components/consent/CookieConsentBanner';
 import OfflinePage from './components/pwa/OfflinePage';
 import api from './services/api';
 import usePagamentosHabilitados from './hooks/usePagamentosHabilitados';
+import { lazyComRetry } from './utils/lazyComRetry';
 
-const LandingPage             = lazy(() => import('./pages/LandingPage'));
-const LoginPage               = lazy(() => import('./pages/LoginPage'));
-const Registro                = lazy(() => import('./pages/Registro'));
-const EsqueciSenha            = lazy(() => import('./pages/EsqueciSenha'));
-const RedefinirSenha          = lazy(() => import('./pages/RedefinirSenha'));
-const Dashboard               = lazy(() => import('./pages/Dashboard'));
-const Chat                    = lazy(() => import('./pages/Chat'));
-const Orcamento               = lazy(() => import('./pages/Orcamento'));
-const Investimentos           = lazy(() => import('./pages/Investimentos'));
-const Questionario            = lazy(() => import('./pages/Questionario'));
-const FluxoCaixa              = lazy(() => import('./pages/FluxoCaixa'));
-const Metas                   = lazy(() => import('./pages/Metas'));
-const Configuracoes           = lazy(() => import('./pages/Configuracoes'));
-const CalculadorasPage        = lazy(() => import('./pages/CalculadorasPage'));
-const StatusPage              = lazy(() => import('./pages/StatusPage'));
-const NotFound                = lazy(() => import('./pages/NotFound'));
-const PlanoPage               = lazy(() => import('./pages/PlanoPage'));
-const CheckoutRetorno         = lazy(() => import('./pages/CheckoutRetorno'));
-const IrPage                  = lazy(() => import('./pages/IrPage'));
-const ResumoInteligente       = lazy(() => import('./pages/ResumoInteligente'));
-const TermosUsoPage           = lazy(() => import('./pages/TermosUsoPage'));
-const PoliticaPrivacidadePage = lazy(() => import('./pages/PoliticaPrivacidadePage'));
+const LandingPage             = lazyComRetry(() => import('./pages/LandingPage'));
+const LoginPage               = lazyComRetry(() => import('./pages/LoginPage'));
+const Registro                = lazyComRetry(() => import('./pages/Registro'));
+const EsqueciSenha            = lazyComRetry(() => import('./pages/EsqueciSenha'));
+const RedefinirSenha          = lazyComRetry(() => import('./pages/RedefinirSenha'));
+const Dashboard               = lazyComRetry(() => import('./pages/Dashboard'));
+const Chat                    = lazyComRetry(() => import('./pages/Chat'));
+const Orcamento               = lazyComRetry(() => import('./pages/Orcamento'));
+const Investimentos           = lazyComRetry(() => import('./pages/Investimentos'));
+const Questionario            = lazyComRetry(() => import('./pages/Questionario'));
+const FluxoCaixa              = lazyComRetry(() => import('./pages/FluxoCaixa'));
+const Metas                   = lazyComRetry(() => import('./pages/Metas'));
+const Configuracoes           = lazyComRetry(() => import('./pages/Configuracoes'));
+const CalculadorasPage        = lazyComRetry(() => import('./pages/CalculadorasPage'));
+const StatusPage              = lazyComRetry(() => import('./pages/StatusPage'));
+const NotFound                = lazyComRetry(() => import('./pages/NotFound'));
+const PlanoPage               = lazyComRetry(() => import('./pages/PlanoPage'));
+const CheckoutRetorno         = lazyComRetry(() => import('./pages/CheckoutRetorno'));
+const IrPage                  = lazyComRetry(() => import('./pages/IrPage'));
+const ResumoInteligente       = lazyComRetry(() => import('./pages/ResumoInteligente'));
+const TermosUsoPage           = lazyComRetry(() => import('./pages/TermosUsoPage'));
+const PoliticaPrivacidadePage = lazyComRetry(() => import('./pages/PoliticaPrivacidadePage'));
 
 /**
  * Rotas onde o ConsentimentoModal NÃO deve aparecer:

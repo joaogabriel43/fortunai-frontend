@@ -24,6 +24,13 @@ describe('navigateFallbackDenylist — recuperação de senha nunca vem do shell
     },
   )
 
+  it('F-108: /assets/ negado (chunk inexistente dá 404, não index.html)', () => {
+    expect(negada('/assets/x.js')).toBe(true)
+    expect(negada('/assets/TermosUsoPage-iFXED2tn.js')).toBe(true)
+    expect(negada('/assetsX')).toBe(false)
+    expect(negada('/questionario')).toBe(false)
+  })
+
   it('mantém os arquivos estáticos de SEO negados', () => {
     expect(negada('/robots.txt')).toBe(true)
     expect(negada('/sitemap.xml')).toBe(true)
