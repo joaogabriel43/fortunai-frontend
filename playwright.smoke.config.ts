@@ -23,6 +23,13 @@ import { defineConfig } from '@playwright/test'
  * arquivo — defesa em profundidade contra rodar a suíte E2E completa (que
  * escreve dados) contra produção.
  */
+if (!process.env.PLAYWRIGHT_API_URL) {
+  throw new Error(
+    'PLAYWRIGHT_API_URL não definida: o smoke não tem URL de API padrão. Exemplo: ' +
+      'PLAYWRIGHT_API_URL=http://localhost:3333 PLAYWRIGHT_BASE_URL=http://localhost:5173 npm run test:smoke',
+  )
+}
+
 export default defineConfig({
   testDir: './e2e',
   testMatch: /smoke\.spec\.ts$/,
