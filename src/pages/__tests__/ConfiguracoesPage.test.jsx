@@ -71,8 +71,8 @@ describe('Configuracoes — pagina de configuracoes', () => {
     render(<Configuracoes />)
     expect(screen.getByText('Configurações')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Perfil' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Seguranca' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Notificacoes' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Segurança' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Notificações' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Conta' })).toBeInTheDocument()
   })
 
@@ -88,7 +88,7 @@ describe('Configuracoes — pagina de configuracoes', () => {
     fireEvent.change(nomeInput, { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: /salvar perfil/i }))
     await waitFor(() => {
-      expect(screen.getByText(/nome e email sao obrigatorios/i)).toBeInTheDocument()
+      expect(screen.getByText('Nome e email são obrigatórios')).toBeInTheDocument()
     })
     expect(mockService.atualizarPerfil).not.toHaveBeenCalled()
   })
@@ -104,14 +104,14 @@ describe('Configuracoes — pagina de configuracoes', () => {
 
   it('navega para aba Seguranca ao clicar', () => {
     render(<Configuracoes />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Seguranca' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Segurança' }))
     expect(screen.getByLabelText(/senha atual/i)).toBeInTheDocument()
     expect(screen.getAllByLabelText(/nova senha/i).length).toBeGreaterThan(0)
   })
 
   it('aba Seguranca: erro se nova senha diferente da confirmacao', async () => {
     render(<Configuracoes />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Seguranca' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Segurança' }))
 
     fireEvent.change(screen.getByLabelText(/senha atual/i), { target: { value: 'antiga123' } })
     const [novaSenhaInput] = screen.getAllByLabelText(/nova senha/i)
@@ -120,7 +120,7 @@ describe('Configuracoes — pagina de configuracoes', () => {
     fireEvent.click(screen.getByRole('button', { name: /alterar senha/i }))
 
     await waitFor(() => {
-      expect(screen.getByText(/nao coincidem/i)).toBeInTheDocument()
+      expect(screen.getByText('A nova senha e confirmação não coincidem')).toBeInTheDocument()
     })
     expect(mockService.alterarSenha).not.toHaveBeenCalled()
   })
@@ -128,7 +128,7 @@ describe('Configuracoes — pagina de configuracoes', () => {
   it('aba Seguranca: erro 422 exibe mensagem de senha incorreta', async () => {
     mockService.alterarSenha.mockRejectedValue({ response: { status: 422 } })
     render(<Configuracoes />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Seguranca' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Segurança' }))
 
     fireEvent.change(screen.getByLabelText(/senha atual/i), { target: { value: 'errada' } })
     const [novaSenhaInput422] = screen.getAllByLabelText(/nova senha/i)
@@ -143,7 +143,7 @@ describe('Configuracoes — pagina de configuracoes', () => {
 
   it('aba Seguranca: erro se nova senha muito curta', async () => {
     render(<Configuracoes />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Seguranca' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Segurança' }))
 
     fireEvent.change(screen.getByLabelText(/senha atual/i), { target: { value: 'antiga123' } })
     const [novaSenhaCurta] = screen.getAllByLabelText(/nova senha/i)
@@ -156,14 +156,14 @@ describe('Configuracoes — pagina de configuracoes', () => {
     })
   })
 
-  it('aba Notificacoes carrega preferencias da API', async () => {
+  it('aba Notificações carrega preferências da API', async () => {
     render(<Configuracoes />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Notificacoes' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Notificações' }))
     await waitFor(() => {
       expect(mockService.getPreferencias).toHaveBeenCalled()
     })
     // Dark-only (D4): o toggle "Tema escuro" foi removido; valida outra preferência
-    expect(screen.getByText(/notificacoes por e-mail/i)).toBeInTheDocument()
+    expect(await screen.findByText('Notificações por e-mail')).toBeInTheDocument()
     expect(screen.getByText(/digest semanal/i)).toBeInTheDocument()
   })
 
