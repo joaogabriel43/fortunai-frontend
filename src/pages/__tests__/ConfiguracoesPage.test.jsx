@@ -251,3 +251,15 @@ describe('Configuracoes — pagina de configuracoes', () => {
     expect(screen.queryByTestId('exclusao-titulo')).not.toBeInTheDocument()
   })
 })
+
+describe('regressão: erro ao salvar preferências aparece como sucesso', () => {
+  it('mostra o toast com severidade error quando o PUT das preferências falha', async () => {
+    mockService.atualizarPreferencias.mockRejectedValue(new Error('Network Error'))
+    render(<Configuracoes />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Notificações' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Salvar preferências' }))
+
+    const alerta = (await screen.findByText('Erro ao salvar preferências')).closest('[role="alert"]')
+    expect(alerta).toHaveClass('MuiAlert-colorError')
+  })
+})
