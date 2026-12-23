@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState, useId } from 'react'
 import {
   Alert, Avatar, Box, Button, CircularProgress,
   Snackbar, Stack, Switch, Tab, Tabs, TextField, Typography, useMediaQuery,
@@ -315,7 +315,8 @@ function TabSeguranca({ onSuccess }) {
 
 // ── Aba Notificacoes ─────────────────────────────────────────────────────────
 
-function PrefsRow({ label, desc, checked, onChange }) {
+function PrefsRow({ label, desc, checked, onChange, disabled, erroId }) {
+  const id = useId()
   return (
     <Box
       sx={(t) => ({
@@ -331,10 +332,22 @@ function PrefsRow({ label, desc, checked, onChange }) {
       })}
     >
       <Box sx={{ minWidth: 0 }}>
-        <Typography sx={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.3 }}>{label}</Typography>
-        <Typography sx={{ mt: '3px', fontSize: 13, color: 'text.secondary' }}>{desc}</Typography>
+        <Typography id={`${id}-titulo`} sx={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.3 }}>{label}</Typography>
+        <Typography id={`${id}-desc`} sx={{ mt: '3px', fontSize: 13, color: 'text.secondary' }}>{desc}</Typography>
       </Box>
-      <Switch checked={checked} onChange={onChange} />
+      <Switch
+        checked={checked}
+        onChange={onChange}
+        disabled={disabled}
+        slotProps={{
+          input: {
+            // MUI v7: slotProps.input substitui o padrao, entao o role precisa ser repetido
+            role: 'switch',
+            'aria-labelledby': `${id}-titulo`,
+            'aria-describedby': erroId ? `${id}-desc ${erroId}` : `${id}-desc`,
+          },
+        }}
+      />
     </Box>
   )
 }
@@ -343,13 +356,26 @@ function TabNotificacoes({ onSuccess }) {
   const [prefs, setPrefs] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [tentativa, setTentativa] = useState(0)
+  const idErro = useId()
 
   useEffect(() => {
     configuracaoService.getPreferencias()
-      .then(setPrefs)
-      .catch(() => setPrefs({ temaEscuro: true, notificacaoEmailAtiva: true, digestSemanalAtivo: true }))
+      .then((dados) => {
+        // resposta fora do formato (ex.: HTML com 200) conta como falha de leitura
+        const valida = ['notificacaoEmailAtiva', 'digestSemanalAtivo', 'temaEscuro']
+          .every((k) => typeof dados?.[k] === 'boolean')
+        if (valida) setPrefs(dados)
+      })
+      // F-112: sem leitura nao ha padrao a assumir — salvar gravaria por cima das reais.
+      .catch(() => {})
       .finally(() => setLoading(false))
-  }, [])
+  }, [tentativa])
+
+  const tentarNovamente = () => {
+    setLoading(true)
+    setTentativa((n) => n + 1)
+  }
 
   const toggle = (key) => setPrefs((p) => ({ ...p, [key]: !p[key] }))
 
@@ -365,7 +391,10 @@ function TabNotificacoes({ onSuccess }) {
     }
   }
 
-  if (loading) return <CircularProgress size={24} />
+  if (loading) return <CircularProgress size={24} aria-label="Carregando preferências" />
+
+  const semLeitura = !prefs
+  const erroId = semLeitura ? idErro : undefined
 
   return (
     <SecaoCard
@@ -373,21 +402,35 @@ function TabNotificacoes({ onSuccess }) {
       descricao="Escolha o que você quer receber por e-mail. Nada é enviado sem sua permissão."
     >
       <Stack sx={{ gap: '12px' }}>
+        {semLeitura && (
+          <Alert
+            id={idErro}
+            severity="error"
+            sx={{ flexWrap: 'wrap', '& .MuiAlert-message': { flex: '1 1 200px' } }}
+            action={<Button color="inherit" size="small" onClick={tentarNovamente}>Tentar novamente</Button>}
+          >
+            Não foi possível carregar suas preferências. A edição fica desativada para não sobrescrever o que está salvo.
+          </Alert>
+        )}
         <PrefsRow
           label="Notificações por e-mail"
           desc="Receba alertas de preço e orçamento por e-mail"
-          checked={prefs.notificacaoEmailAtiva}
+          checked={Boolean(prefs?.notificacaoEmailAtiva)}
           onChange={() => toggle('notificacaoEmailAtiva')}
+          disabled={semLeitura}
+          erroId={erroId}
         />
         <PrefsRow
           label="Digest semanal"
           desc="Resumo financeiro toda segunda-feira"
-          checked={prefs.digestSemanalAtivo}
+          checked={Boolean(prefs?.digestSemanalAtivo)}
           onChange={() => toggle('digestSemanalAtivo')}
+          disabled={semLeitura}
+          erroId={erroId}
         />
 
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', pt: '4px' }}>
-          <Button variant="contained" onClick={handleSalvar} disabled={saving}>
+          <Button variant="contained" onClick={handleSalvar} disabled={saving || semLeitura} aria-describedby={erroId}>
             {saving ? <CircularProgress size={20} color="inherit" /> : 'Salvar preferências'}
           </Button>
         </Box>
