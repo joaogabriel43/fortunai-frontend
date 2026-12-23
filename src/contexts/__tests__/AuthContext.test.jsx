@@ -1,22 +1,36 @@
 import React from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+
+const navegar = vi.hoisted(() => vi.fn())
+
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useNavigate: () => navegar,
+}))
 
 vi.mock('../../services/api', () => ({
   default: {
     get: vi.fn(),
+    post: vi.fn(() => Promise.resolve({})),
     defaults: { headers: { common: {} } },
   },
 }))
 
-vi.mock('../../services/authService', () => ({
-  login: vi.fn(),
-  logout: vi.fn(),
-  getToken: () => localStorage.getItem('authToken'),
-}))
+// `logout` é o real (espiado): a regressão F-110 confere que o authToken sai do storage
+// de verdade, não que um mock foi chamado.
+vi.mock('../../services/authService', async (importOriginal) => {
+  const real = await importOriginal()
+  return {
+    login: vi.fn(),
+    logout: vi.fn(real.logout),
+    getToken: () => localStorage.getItem('authToken'),
+  }
+})
 
 import api from '../../services/api'
+import { logout as authLogout } from '../../services/authService'
 import { AuthProvider, useAuth } from '../AuthContext'
 
 /**
@@ -109,5 +123,184 @@ describe('AuthContext — isAuthenticated considera a expiração do JWT (L-5)',
 
     expect(screen.getByTestId('autenticado').textContent).toBe('false')
     expect(api.get).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * F-110 (L-5): `isAuthenticated` só era reavaliado em render. Um access token que vencia com a
+ * tela parada (sem refresh token) mantinha a sessão "ativa" até alguém causar um re-render.
+ */
+describe('regressão: sessão que expira com a tela parada não desloga', () => {
+  const T0 = Date.parse('2026-12-22T12:00:00.000Z')
+  const T0_SEGUNDOS = T0 / 1000
+  const avancar = (ms) => act(() => vi.advanceTimersByTimeAsync(ms))
+  const autenticado = () => screen.getByTestId('autenticado').textContent
+
+  const renderizarComToken = async (jwt) => {
+    localStorage.setItem('authToken', jwt)
+    const resultado = renderizar()
+    await avancar(0) // resolve o /auth/me do carregamento
+    expect(screen.getByTestId('loading').textContent).toBe('false')
+    return resultado
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+    vi.setSystemTime(T0)
+    api.get.mockResolvedValue({ data: { email: 'l5@test.com', questionarioRespondido: true } })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    delete document.visibilityState
+  })
+
+  it('sem refresh token: autenticado aos 59 s; ao passar do exp (60 s) desloga, remove o authToken e navega para /login', async () => {
+    await renderizarComToken(jwtComExp(T0_SEGUNDOS + 60))
+
+    await avancar(59_000)
+    expect(autenticado()).toBe('true')
+    expect(navegar).toHaveBeenCalledTimes(0)
+
+    await avancar(2_000)
+    expect(autenticado()).toBe('false')
+    expect(localStorage.getItem('authToken')).toBeNull()
+    expect(authLogout).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledWith('/login')
+  })
+
+  it('com refresh token: passa do exp e continua autenticado, sem logout nem navegação (o interceptor renova no próximo request)', async () => {
+    localStorage.setItem('refreshToken', 'refresh-valido')
+    const jwt = jwtComExp(T0_SEGUNDOS + 60)
+    await renderizarComToken(jwt)
+
+    await avancar(120_000)
+
+    expect(autenticado()).toBe('true')
+    expect(localStorage.getItem('authToken')).toBe(jwt)
+    expect(authLogout).toHaveBeenCalledTimes(0)
+    expect(navegar).toHaveBeenCalledTimes(0)
+  })
+
+  it('token rotacionado no storage antes do exp: não desloga no exp antigo e desloga no exp novo', async () => {
+    await renderizarComToken(jwtComExp(T0_SEGUNDOS + 60))
+
+    await avancar(30_000)
+    // o interceptor do api.js gravou um par novo (aqui, sem refresh token para sobrar)
+    localStorage.setItem('authToken', jwtComExp(T0_SEGUNDOS + 150))
+
+    await avancar(31_000) // t = 61 s: passou do exp antigo
+    expect(autenticado()).toBe('true')
+    expect(navegar).toHaveBeenCalledTimes(0)
+
+    await avancar(88_000) // t = 149 s
+    expect(autenticado()).toBe('true')
+    expect(navegar).toHaveBeenCalledTimes(0)
+
+    await avancar(2_000) // t = 151 s: passou do exp novo
+    expect(autenticado()).toBe('false')
+    expect(localStorage.getItem('authToken')).toBeNull()
+    expect(navegar).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledWith('/login')
+  })
+
+  it('unmount antes do exp: nenhuma ação depois (sem disparo fantasma)', async () => {
+    const jwt = jwtComExp(T0_SEGUNDOS + 60)
+    const { unmount } = await renderizarComToken(jwt)
+
+    await avancar(30_000)
+    unmount()
+    await avancar(120_000)
+
+    expect(authLogout).toHaveBeenCalledTimes(0)
+    expect(navegar).toHaveBeenCalledTimes(0)
+    expect(localStorage.getItem('authToken')).toBe(jwt)
+  })
+
+  it('exp a 30 dias (acima de 2^31−1 ms): não dispara na hora e desloga no exp', async () => {
+    const TRINTA_DIAS_MS = 30 * 24 * 60 * 60 * 1000
+    await renderizarComToken(jwtComExp(T0_SEGUNDOS + TRINTA_DIAS_MS / 1000))
+
+    await avancar(1_000)
+    expect(autenticado()).toBe('true')
+    expect(navegar).toHaveBeenCalledTimes(0)
+
+    await avancar(TRINTA_DIAS_MS - 2_000) // 1 s antes do exp
+    expect(autenticado()).toBe('true')
+    expect(navegar).toHaveBeenCalledTimes(0)
+
+    await avancar(2_000)
+    expect(autenticado()).toBe('false')
+    expect(navegar).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledWith('/login')
+  })
+
+  it('visibilitychange para visible depois do exp (timer atrasado pelo sono do PC) reavalia e desloga uma vez só', async () => {
+    await renderizarComToken(jwtComExp(T0_SEGUNDOS + 60))
+
+    // O PC dormiu: o relógio andou, mas o timer ainda não disparou.
+    vi.setSystemTime(T0 + 120_000)
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    expect(autenticado()).toBe('false')
+    expect(localStorage.getItem('authToken')).toBeNull()
+    expect(navegar).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledWith('/login')
+
+    await avancar(120_000) // o timer antigo não pode deslogar de novo
+    expect(authLogout).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledTimes(1)
+  })
+
+  it('relógio volta 5 s depois do agendamento (NTP): o timer dispara antes do exp de parede, reagenda e desloga no exp', async () => {
+    await renderizarComToken(jwtComExp(T0_SEGUNDOS + 60))
+
+    // Mexe só no Date.now: o timer (monotônico) continua marcado para 60 s depois do render.
+    vi.setSystemTime(T0 - 5_000)
+
+    await avancar(61_000) // timer disparou com Date.now = T0 + 55 s: token ainda válido
+    expect(autenticado()).toBe('true')
+    expect(navegar).toHaveBeenCalledTimes(0)
+
+    await avancar(10_000) // Date.now = T0 + 66 s: passou do exp
+    expect(autenticado()).toBe('false')
+    expect(localStorage.getItem('authToken')).toBeNull()
+    expect(navegar).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledWith('/login')
+  })
+
+  it('focus na janela depois do exp (PC acordou com a aba visível, sem visibilitychange) reavalia e desloga', async () => {
+    await renderizarComToken(jwtComExp(T0_SEGUNDOS + 60))
+
+    vi.setSystemTime(T0 + 120_000)
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+
+    expect(autenticado()).toBe('false')
+    expect(localStorage.getItem('authToken')).toBeNull()
+    expect(navegar).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledWith('/login')
+  })
+
+  it('visibilitychange e focus juntos ao acordar, antes do re-render: logout uma vez só', async () => {
+    await renderizarComToken(jwtComExp(T0_SEGUNDOS + 60))
+
+    vi.setSystemTime(T0 + 120_000)
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('focus'))
+    })
+
+    expect(autenticado()).toBe('false')
+    expect(authLogout).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledTimes(1)
   })
 })
