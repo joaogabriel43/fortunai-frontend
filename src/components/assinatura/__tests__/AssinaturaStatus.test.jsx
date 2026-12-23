@@ -497,3 +497,46 @@ describe('AssinaturaStatus', () => {
     })
   })
 })
+
+describe('regressão: cor do status da assinatura', () => {
+  it.each([
+    ['ATIVA', {}, 'Ativa', 'Success'],
+    ['PENDENTE', { acessoAte: null }, 'Aguardando pagamento', 'Warning'],
+    ['EM_ATRASO', {}, 'Pagamento em atraso', 'Warning'],
+    ['CANCELADA com acesso vigente (agendado)', { status: 'CANCELADA' }, 'Cancelada', 'Warning'],
+    ['CANCELADA no último dia de acesso', { status: 'CANCELADA', acessoAte: '2026-11-14' }, 'Cancelada', 'Warning'],
+    ['CANCELADA com instante futuro com offset', { status: 'CANCELADA', acessoAte: '2099-01-01T10:00:00-03:00' }, 'Cancelada', 'Warning'],
+    ['CANCELADA com acesso vencido', { status: 'CANCELADA', acessoAte: '2026-11-01' }, 'Cancelada', 'Default'],
+    ['CANCELADA com instante vencido', { status: 'CANCELADA', acessoAte: '2020-01-01T10:00:00-03:00' }, 'Cancelada', 'Default'],
+    ['CANCELADA sem acesso (desistência)', { status: 'CANCELADA', acessoAte: null }, 'Cancelada', 'Default'],
+    ['CANCELADA com reembolso em processamento', { status: 'CANCELADA', acessoAte: '2020-01-01T10:00:00-03:00', reembolsoEmProcessamento: true }, 'Cancelada', 'Warning'],
+    ['EXPIRADA', { acessoAte: null }, 'Expirada', 'Error'],
+    ['REEMBOLSADA', {}, 'Reembolsada', 'Default'],
+    ['DESCONHECIDO', {}, 'DESCONHECIDO', 'Default'],
+  ])('%s', async (caso, extra, texto, cor) => {
+    assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status: caso, ...extra })
+    renderStatus()
+    const chip = (await screen.findByText(texto)).closest('.MuiChip-root')
+    expect([...chip.classList].filter((c) => /^MuiChip-color/.test(c))).toEqual([`MuiChip-color${cor}`])
+  })
+
+  const fimDoAcesso = '2026-11-14T10:00:00-03:00'
+  const instante = Date.parse(fimDoAcesso)
+
+  it.each([
+    ['1 ms antes', 'Warning', instante - 1],
+    ['no instante', 'Default', instante],
+    ['1 ms depois', 'Default', instante + 1],
+  ])('CANCELADA %s de acessoAte: chip %s', async (_, cor, agora) => {
+    try {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(agora)
+      assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status: 'CANCELADA', acessoAte: fimDoAcesso })
+      renderStatus()
+      const chip = (await screen.findByText('Cancelada')).closest('.MuiChip-root')
+      expect([...chip.classList].filter((c) => /^MuiChip-color/.test(c))).toEqual([`MuiChip-color${cor}`])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
