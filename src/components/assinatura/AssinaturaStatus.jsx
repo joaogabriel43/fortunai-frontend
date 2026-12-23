@@ -41,6 +41,21 @@ const dentroDoPrazo = (valor) => {
   return Number.isNaN(instante) ? dia(valor) >= hojeLocal() : Date.now() < instante
 }
 
+// F-116: o chip da CANCELADA diz o que ainda está em curso. Precedência:
+// reembolso em andamento > inadimplência > acesso vigente > "Cancelada".
+// O reembolso vem primeiro porque é dinheiro em trânsito; a inadimplência vem antes do acesso
+// porque a data já aparece na linha "Acesso até" e o motivo não aparece em nenhum outro lugar.
+// `motivoCancelamento` ainda não existe no AssinaturaStatusDTO: ausente, nada muda.
+const rotuloCancelada = (assinatura) => {
+  if (assinatura.reembolsoEmProcessamento) return { texto: 'Cancelada — reembolso em andamento', cor: 'warning' }
+  if (assinatura.motivoCancelamento === 'INADIMPLENCIA') return { texto: 'Cancelada por falta de pagamento', cor: 'error' }
+  if (dentroDoPrazo(assinatura.acessoAte)) {
+    const curta = formatarDataLocal(dia(assinatura.acessoAte), { day: '2-digit', month: '2-digit' })
+    return { texto: `Cancelada — acesso até ${curta}`, cor: 'warning' }
+  }
+  return ROTULO_STATUS[STATUS.CANCELADA]
+}
+
 const MENSAGEM_ERRO_CANCELAR = {
   gateway: 'O Mercado Pago não respondeu. Tente de novo em instantes; nada foi alterado.',
   desabilitado: 'O cancelamento está indisponível no momento. Tente mais tarde.',
@@ -112,7 +127,6 @@ export default function AssinaturaStatus({ onSuccess }) {
   }
 
   const { status, ciclo, acessoAte, proximaCobrancaEm, reembolsoDisponivelAte, cancelavel } = assinatura
-  const rotulo = ROTULO_STATUS[status] ?? { texto: status, cor: 'default' }
   const podeReembolsar = !reembolsoIndisponivel && !assinatura.reembolsoEmProcessamento
     && dentroDoPrazo(reembolsoDisponivelAte)
   const mensal = ciclo === CICLOS.MENSAL
@@ -121,10 +135,9 @@ export default function AssinaturaStatus({ onSuccess }) {
   // F-107: CANCELADA dentro da janela ainda aceita o reembolso (mesmo POST, contrato 2.1).
   // Segue o campo, não o status: a PENDENTE cancelada vem com `reembolsoDisponivelAte` nulo.
   const cancelada = status === STATUS.CANCELADA
-  // F-114: CANCELADA ainda com acesso (cancelamento agendado) ou com estorno pendente é alerta;
-  // sem acesso fica neutra.
-  const corStatus = cancelada && (assinatura.reembolsoEmProcessamento || dentroDoPrazo(acessoAte))
-    ? 'warning' : rotulo.cor
+  // F-114/F-116: CANCELADA ainda com acesso (cancelamento agendado) ou com estorno pendente é
+  // alerta e diz qual dos dois; sem acesso fica neutra.
+  const rotulo = cancelada ? rotuloCancelada(assinatura) : ROTULO_STATUS[status] ?? { texto: status, cor: 'default' }
 
   const abrirDialog = () => {
     setReembolso(cancelada)
@@ -180,7 +193,7 @@ export default function AssinaturaStatus({ onSuccess }) {
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', mb: '8px' }}>
         <Typography sx={{ fontWeight: 700 }}>Premium {mensal ? 'mensal' : 'anual'}</Typography>
-        <Chip size="small" label={rotulo.texto} color={corStatus} variant="outlined" />
+        <Chip size="small" label={rotulo.texto} color={rotulo.cor} variant="outlined" />
       </Box>
 
       <Box sx={(t) => ({ borderTop: `1px solid ${t.palette.lines.subtle}`, mt: '8px' })}>
