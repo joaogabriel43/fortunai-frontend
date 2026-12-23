@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useState, useContext, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import { login as authLogin, logout as authLogout, getToken as getStoredToken } from '../services/authService';
@@ -53,6 +53,15 @@ export function AuthProvider({ children }) {
     const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
 
+    // F-115: reload() não descarrega a página na hora, e o evento storage e a volta do /auth/me
+    // podem pedir cada um o seu. A guarda fica num ref para sobreviver à reexecução dos efeitos.
+    const recarregandoRef = useRef(false);
+    const recarregar = useCallback(() => {
+        if (recarregandoRef.current) return;
+        recarregandoRef.current = true;
+        window.location.reload();
+    }, []);
+
     // Carrega somente o usuário se houver token armazenado. NÃO redireciona.
     useEffect(() => {
         const existingToken = getStoredToken();
@@ -71,7 +80,7 @@ export function AuthProvider({ children }) {
                     const atual = getStoredToken();
                     if (atual && deOutroUsuario(atual, existingToken)) {
                         // F-115: outra aba entrou com outra conta enquanto o /auth/me voava.
-                        window.location.reload();
+                        recarregar();
                     } else if (atual) {
                         setUser(response.data);
                     } else {
@@ -86,11 +95,12 @@ export function AuthProvider({ children }) {
                     // também zera header default por segurança
                     try { delete api.defaults.headers.common['Authorization']; } catch (_) {}
                 })
-                .finally(() => setLoading(false));
+                // Recarregando, o loading fica de pé: o ProtectedRoute não monta o Layout com user nulo.
+                .finally(() => { if (!recarregandoRef.current) setLoading(false); });
         } else {
             setLoading(false);
         }
-    }, []);
+    }, [recarregar]);
 
     const login = useCallback(async (credentials) => {
         // Sinaliza início do processo de autenticação
@@ -161,7 +171,7 @@ export function AuthProvider({ children }) {
         let encerrado = false;
 
         const reavaliar = () => {
-            if (encerrado) return;
+            if (encerrado || recarregandoRef.current) return;
             const atual = getStoredToken();
             if (atual && atual !== token) {
                 if (deOutroUsuario(atual, token)) {
@@ -169,7 +179,7 @@ export function AuthProvider({ children }) {
                     // dados de A em memória e as requisições saindo como B: recarrega do zero.
                     encerrado = true;
                     clearTimeout(timer);
-                    window.location.reload();
+                    recarregar();
                     return;
                 }
                 // O interceptor rotacionou o token: o estado acompanha e o timer é refeito no novo `exp`.
@@ -203,8 +213,10 @@ export function AuthProvider({ children }) {
             if (document.visibilityState === 'visible') reavaliar();
         };
 
-        // F-115: outra aba gravou ou apagou o token (key null = localStorage.clear()).
+        // F-115: outra aba gravou ou apagou o token (key null = localStorage.clear()). O evento
+        // também chega para o sessionStorage, que não guarda o token: esse é ignorado.
         const aoMudarStorage = (evento) => {
+            if (evento.storageArea !== localStorage) return;
             if (evento.key === 'authToken' || evento.key === null) reavaliar();
         };
 
@@ -220,7 +232,7 @@ export function AuthProvider({ children }) {
             window.removeEventListener('focus', reavaliar);
             window.removeEventListener('storage', aoMudarStorage);
         };
-    }, [token, logout]);
+    }, [token, logout, recarregar]);
 
     const updateUser = useCallback((partial) => {
         if (partial && typeof partial === 'object' && !Array.isArray(partial)) {

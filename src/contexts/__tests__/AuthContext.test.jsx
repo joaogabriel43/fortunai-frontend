@@ -314,16 +314,17 @@ describe('regressão: token de outro usuário adotado em silêncio', () => {
   const locationOriginal = window.location
   let reload
 
-  const jwtDe = (sub) =>
-    `${base64Url({ alg: 'HS256', typ: 'JWT' })}.${base64Url({ sub, exp: agoraSegundos() + 3600 })}.assinatura`
+  const jwtDe = (sub, exp = agoraSegundos() + 3600) =>
+    `${base64Url({ alg: 'HS256', typ: 'JWT' })}.${base64Url({ sub, exp })}.assinatura`
 
   const ConsumidorUsuario = () => {
-    const { user, isAuthenticated, loading } = useAuth()
+    const { user, token, isAuthenticated, loading } = useAuth()
     return (
       <div>
         <span data-testid="loading">{String(loading)}</span>
         <span data-testid="autenticado">{String(isAuthenticated)}</span>
         <span data-testid="usuario">{user?.email ?? 'nenhum'}</span>
+        <span data-testid="token">{token ?? 'nenhum'}</span>
       </div>
     )
   }
@@ -346,7 +347,9 @@ describe('regressão: token de outro usuário adotado em silêncio', () => {
     act(async () => {
       if (valor === null) localStorage.removeItem('authToken')
       else localStorage.setItem('authToken', valor)
-      window.dispatchEvent(new StorageEvent('storage', { key: 'authToken', newValue: valor }))
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'authToken', newValue: valor, storageArea: localStorage }),
+      )
     })
 
   const focar = () =>
@@ -413,21 +416,27 @@ describe('regressão: token de outro usuário adotado em silêncio', () => {
       </MemoryRouter>,
     )
 
-    localStorage.setItem('authToken', jwtDe('b@test.com'))
+    // A outra aba grava o token de B e o evento storage chega ANTES da volta do /auth/me.
+    await outraAbaGrava(jwtDe('b@test.com'))
     await act(async () => {
       responderMe({ data: { email: 'a@test.com', questionarioRespondido: true } })
     })
 
+    // reload() não descarrega a página na hora: os dois caminhos não podem recarregar cada um.
     expect(reload).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('usuario').textContent).toBe('nenhum')
+    // Recarregando, o loading fica de pé: o ProtectedRoute não monta o Layout com user nulo.
+    expect(screen.getByTestId('loading').textContent).toBe('true')
   })
 
   it('evento storage com token do mesmo sub (refresh em outra aba): não recarrega e segue autenticado', async () => {
     await renderizarComUsuarioA()
 
-    await outraAbaGrava(jwtDe('a@test.com') + 'x')
+    const novoToken = jwtDe('a@test.com') + 'x'
+    await outraAbaGrava(novoToken)
 
     expect(reload).toHaveBeenCalledTimes(0)
+    expect(screen.getByTestId('token').textContent).toBe(novoToken)
     expect(screen.getByTestId('usuario').textContent).toBe('a@test.com')
     expect(screen.getByTestId('autenticado').textContent).toBe('true')
     expect(navegar).toHaveBeenCalledTimes(0)
@@ -436,13 +445,65 @@ describe('regressão: token de outro usuário adotado em silêncio', () => {
   it('focus com token do mesmo sub: não recarrega e segue autenticado', async () => {
     await renderizarComUsuarioA()
 
-    localStorage.setItem('authToken', jwtDe('a@test.com') + 'x')
+    const novoToken = jwtDe('a@test.com') + 'x'
+    localStorage.setItem('authToken', novoToken)
     await focar()
 
     expect(reload).toHaveBeenCalledTimes(0)
+    expect(screen.getByTestId('token').textContent).toBe(novoToken)
     expect(screen.getByTestId('usuario').textContent).toBe('a@test.com')
     expect(screen.getByTestId('autenticado').textContent).toBe('true')
     expect(navegar).toHaveBeenCalledTimes(0)
+  })
+
+  it('evento storage com token do mesmo sub e exp maior: adota o token e reagenda o timer no exp novo', async () => {
+    vi.useFakeTimers()
+    try {
+      const T0 = Date.parse('2026-12-22T12:00:00.000Z')
+      vi.setSystemTime(T0)
+      const avancar = (ms) => act(() => vi.advanceTimersByTimeAsync(ms))
+      localStorage.setItem('authToken', jwtDe('a@test.com', T0 / 1000 + 60))
+      render(
+        <MemoryRouter>
+          <AuthProvider>
+            <ConsumidorUsuario />
+          </AuthProvider>
+        </MemoryRouter>,
+      )
+      await avancar(0) // resolve o /auth/me do carregamento
+      expect(screen.getByTestId('usuario').textContent).toBe('a@test.com')
+
+      await avancar(30_000)
+      const novoToken = jwtDe('a@test.com', T0 / 1000 + 150)
+      await outraAbaGrava(novoToken)
+      expect(screen.getByTestId('token').textContent).toBe(novoToken)
+
+      await avancar(31_000) // t = 61 s: passou do exp antigo
+      expect(screen.getByTestId('autenticado').textContent).toBe('true')
+      expect(navegar).toHaveBeenCalledTimes(0)
+
+      await avancar(90_000) // t = 151 s: passou do exp novo
+      expect(screen.getByTestId('autenticado').textContent).toBe('false')
+      expect(navegar).toHaveBeenCalledTimes(1)
+      expect(navegar).toHaveBeenCalledWith('/login')
+      expect(reload).toHaveBeenCalledTimes(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sessionStorage.clear() em outra aba (key null, storageArea sessionStorage): não mexe na sessão', async () => {
+    await renderizarComUsuarioA()
+    // O authToken some do localStorage sem evento próprio; só o clear do sessionStorage avisa.
+    localStorage.removeItem('authToken')
+
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: sessionStorage }))
+    })
+
+    expect(reload).toHaveBeenCalledTimes(0)
+    expect(navegar).toHaveBeenCalledTimes(0)
+    expect(screen.getByTestId('autenticado').textContent).toBe('true')
   })
 
   it('focus com token removido (logout em outra aba): desloga como hoje, sem recarregar', async () => {
