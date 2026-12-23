@@ -676,6 +676,16 @@ describe('regressão: selo de falta de pagamento comparava INADIMPLENCIA, o cont
     expect(screen.queryByText(/falta de pagamento/)).not.toBeInTheDocument()
   })
 
+  it('o rótulo do chip quebra linha em vez de cortar com reticências em tela estreita', async () => {
+    assinaturaService.status.mockResolvedValue(
+      canceladaComMotivo({ motivoCancelamento: 'FALTA_DE_PAGAMENTO', acessoAte: vigente }),
+    )
+    renderStatus()
+    const rotulo = await screen.findByText('Cancelada por falta de pagamento — acesso até 10/12')
+    expect(rotulo).toHaveClass('MuiChip-label')
+    expect(getComputedStyle(rotulo).whiteSpace).toBe('normal')
+  })
+
   // Os três casos são comparados entre si; o valor é ancorado no caso sem o campo (backend atual).
   it.each([
     ['vigente', vigente, 'Cancelada — acesso até 10/12', 'Warning'],

@@ -206,7 +206,11 @@ export default function AssinaturaStatus({ onSuccess }) {
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', mb: '8px' }}>
         <Typography sx={{ fontWeight: 700 }}>Premium {mensal ? 'mensal' : 'anual'}</Typography>
-        <Chip size="small" label={rotulo.texto} color={rotulo.cor} variant="outlined" sx={{ color: TEXTO_DO_CHIP[rotulo.cor] }} />
+        <Chip size="small" label={rotulo.texto} color={rotulo.cor} variant="outlined" sx={{
+          color: TEXTO_DO_CHIP[rotulo.cor],
+          // Em tela estreita o rótulo longo quebra linha; o padrão do MUI corta a data com reticências.
+          height: 'auto', minHeight: 24, '& .MuiChip-label': { whiteSpace: 'normal', py: '4px' },
+        }} />
       </Box>
 
       <Box sx={(t) => ({ borderTop: `1px solid ${t.palette.lines.subtle}`, mt: '8px' })}>
