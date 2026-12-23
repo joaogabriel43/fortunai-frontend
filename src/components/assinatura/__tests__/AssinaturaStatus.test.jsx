@@ -794,6 +794,7 @@ describe('regressão: parágrafo de arrependimento fora do prazo', () => {
 
     it.each([
       ['1 ms antes', 1, limite - 1],
+      ['no instante', 0, limite],
       ['1 ms depois', 0, limite + 1],
     ])('%s do prazo: %i parágrafo', async (_, paragrafos, agora) => {
       vi.useFakeTimers({ toFake: ['Date'] })
