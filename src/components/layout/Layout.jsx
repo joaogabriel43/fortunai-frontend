@@ -5,6 +5,7 @@ import {
 } from '@mui/material'
 import MenuIcon from '@mui/icons-material/Menu'
 import Sidebar from '../Sidebar'
+import ErrorBoundary from '../ErrorBoundary'
 import { useAuth } from '../../contexts/AuthContext'
 import NotificacoesBadge from '../notificacoes/NotificacoesBadge'
 import UserMenu from './UserMenu'
@@ -122,7 +123,11 @@ const Layout = () => {
         }}
       >
         <Box sx={{ flex: 1 }}>
-          <Outlet />
+          {/* F-113: erro de uma tela fica na área de conteúdo, com o menu de pé.
+              A key zera o erro ao navegar; o boundary do App é o último recurso. */}
+          <ErrorBoundary key={pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </Box>
 
         {/* Footer legal LGPD — links para Termos e Privacidade.
