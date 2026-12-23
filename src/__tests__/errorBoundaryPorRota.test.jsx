@@ -1,9 +1,11 @@
-import React from 'react'
+import React, { Suspense } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import App from '../App'
+import Layout from '../components/layout/Layout'
 import { ColorModeProvider } from '../contexts/ColorModeContext'
-import { CHAVE_RELOAD_CHUNK } from '../utils/lazyComRetry'
+import { CHAVE_RELOAD_CHUNK, lazyComRetry } from '../utils/lazyComRetry'
 
 vi.mock('../contexts/AuthContext', () => ({
   AuthProvider: ({ children }) => children,
@@ -23,12 +25,6 @@ vi.mock('../pages/Dashboard', () => ({
   },
 }))
 vi.mock('../pages/Metas', () => ({ default: () => <h1>Tela de Metas</h1> }))
-// Chunk que sumiu no deploy (F-108): o import dinâmico da tela falha.
-vi.mock('../pages/Chat', () => ({
-  get default() {
-    throw new TypeError('Failed to fetch dynamically imported module: /assets/Chat-abc.js')
-  },
-}))
 
 const abrir = (rota) => {
   window.history.pushState({}, '', rota)
@@ -39,8 +35,8 @@ const abrir = (rota) => {
   )
 }
 
-// A sidebar permanente (desktop) é a única montada com o drawer mobile fechado.
-const menu = () => within(screen.getAllByTestId('sidebar').at(-1))
+// Primeira sidebar: a permanente (desktop). A última é a do drawer mobile, montado oculto (keepMounted).
+const menu = () => within(screen.getAllByTestId('sidebar').at(0))
 
 describe('regressão: erro numa tela derruba o menu (F-113)', () => {
   const locationOriginal = window.location
@@ -76,17 +72,38 @@ describe('regressão: erro numa tela derruba o menu (F-113)', () => {
   })
 
   it('falha de chunk já recarregada há pouco: fallback no conteúdo e o botão recarrega', async () => {
-    sessionStorage.setItem(CHAVE_RELOAD_CHUNK, String(Date.now()))
-    abrir('/chat')
-    const conteudo = within(await screen.findByRole('main'))
-    const botao = await conteudo.findByRole('button', { name: 'Tentar novamente' })
-    expect(menu().getByText('Metas').closest('a')).toHaveAttribute('href', '/metas')
-
+    const guarda = String(Date.now())
+    sessionStorage.setItem(CHAVE_RELOAD_CHUNK, guarda)
     const reload = vi.fn()
     Object.defineProperty(window, 'location', {
       configurable: true,
-      value: { pathname: '/chat', reload },
+      value: { ...locationOriginal, reload },
     })
+    // Chunk que sumiu no deploy (F-108): o import() rejeita de verdade e passa pelo lazyComRetry.
+    const Tela = lazyComRetry(() =>
+      Promise.reject(new TypeError('Failed to fetch dynamically imported module: /assets/Chat-abc.js')),
+    )
+
+    render(
+      <ColorModeProvider>
+        <MemoryRouter initialEntries={['/chat']}>
+          <Suspense fallback={null}>
+            <Routes>
+              <Route element={<Layout />}>
+                <Route path="/chat" element={<Tela />} />
+              </Route>
+            </Routes>
+          </Suspense>
+        </MemoryRouter>
+      </ColorModeProvider>,
+    )
+
+    const conteudo = within(await screen.findByRole('main'))
+    const botao = await conteudo.findByRole('button', { name: 'Tentar novamente' })
+    expect(menu().getByText('Metas').closest('a')).toHaveAttribute('href', '/metas')
+    expect(sessionStorage.getItem(CHAVE_RELOAD_CHUNK)).toBe(guarda)
+    expect(reload).toHaveBeenCalledTimes(0)
+
     fireEvent.click(botao)
 
     expect(reload).toHaveBeenCalledTimes(1)

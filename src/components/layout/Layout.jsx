@@ -124,7 +124,8 @@ const Layout = () => {
       >
         <Box sx={{ flex: 1 }}>
           {/* F-113: erro de uma tela fica na área de conteúdo, com o menu de pé.
-              A key zera o erro ao navegar; o boundary do App é o último recurso. */}
+              A key zera o erro ao navegar; o boundary do App é o último recurso.
+              Só o pathname, de propósito: mudar query ou hash mantém o estado da tela. */}
           <ErrorBoundary key={pathname}>
             <Outlet />
           </ErrorBoundary>
