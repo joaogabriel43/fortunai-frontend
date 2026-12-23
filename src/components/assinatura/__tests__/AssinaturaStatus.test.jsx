@@ -753,3 +753,84 @@ describe.each(['light', 'dark'])('regressão: texto do chip com contraste < 4,5:
     expect(ratio(cor, papel)).toBeGreaterThanOrEqual(4.5)
   })
 })
+
+describe('regressão: parágrafo de arrependimento fora do prazo', () => {
+  // hojeLocal mockado em 14/11/2026: 17/11 está no prazo, 13/11 já venceu.
+  const NO_PRAZO = '2026-11-17'
+  const VENCIDO = '2026-11-13'
+  const TEXTO = 'Direito de arrependimento: em até 7 dias da contratação você pode cancelar e receber o valor de volta (Código de Defesa do Consumidor, art. 49). Nesse caso o acesso Premium termina na hora.'
+
+  const abrir = async (status, reembolsoDisponivelAte) => {
+    assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status, reembolsoDisponivelAte })
+    renderStatus()
+    expect(await screen.findByText('Premium mensal')).toBeInTheDocument()
+  }
+
+  it.each([
+    ['PENDENTE', null],
+    ['ATIVA', NO_PRAZO],
+    ['EM_ATRASO', NO_PRAZO],
+    ['CANCELADA', NO_PRAZO],
+  ])('%s com prazo %s: mostra', async (status, prazo) => {
+    await abrir(status, prazo)
+    expect(screen.getByText(/Direito de arrependimento/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['ATIVA', VENCIDO],
+    ['ATIVA', null],
+    ['EXPIRADA', NO_PRAZO],
+    ['REEMBOLSADA', NO_PRAZO],
+  ])('%s com prazo %s: não mostra', async (status, prazo) => {
+    await abrir(status, prazo)
+    expect(screen.queryByText(/Direito de arrependimento/)).toBeNull()
+  })
+
+  it('o texto legal não muda', async () => {
+    await abrir('ATIVA', NO_PRAZO)
+    expect(screen.getByText(/Direito de arrependimento/).textContent).toBe(TEXTO)
+  })
+})
+
+describe.each(['light', 'dark'])('regressão: botões de cancelamento com contraste < 4,5:1 (F-119) — tema %s', (mode) => {
+  const temaDoModo = createAppTheme(mode)
+
+  // A cor computada é `var(--...)` (variante do MUI ou token do tema): segue até o valor final.
+  const corDe = (el, propriedade) => {
+    let valor = getComputedStyle(el)[propriedade]
+    let variavel
+    while ((variavel = /^var\((--[\w-]+)\)$/.exec(valor))) {
+      valor = (getComputedStyle(el).getPropertyValue(variavel[1])
+        || getComputedStyle(document.documentElement).getPropertyValue(variavel[1])).trim()
+    }
+    return valor
+  }
+
+  const renderNoModo = async (status, rotulo) => {
+    assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status })
+    render(
+      <ThemeProvider theme={temaDoModo}>
+        <MemoryRouter><AssinaturaStatus onSuccess={vi.fn()} /></MemoryRouter>
+      </ThemeProvider>,
+    )
+    return screen.findByRole('button', { name: rotulo })
+  }
+
+  it.each([
+    ['ATIVA', 'Cancelar assinatura', 'Confirmar cancelamento'],
+    ['PENDENTE', 'Desistir do pagamento pendente', 'Confirmar desistência'],
+    ['CANCELADA', 'Pedir reembolso', 'Confirmar reembolso'],
+  ])('%s: "%s" e "%s"', async (status, rotulo, confirmar) => {
+    const botao = await renderNoModo(status, rotulo)
+    // O card (SecaoCard) pinta surfaces.surface, o mesmo valor de background.paper.
+    const fundo = temaDoModo.palette.surfaces.surface
+    expect(fundo).toBe(temaDoModo.palette.background.paper)
+    const texto = corDe(botao, 'color')
+    expect(ratio(texto, fundo)).toBeGreaterThanOrEqual(4.5)
+    expect(corDe(botao, 'borderTopColor')).toBe(texto)
+
+    await userEvent.click(botao)
+    const confirmacao = screen.getByRole('button', { name: confirmar })
+    expect(ratio(corDe(confirmacao, 'color'), corDe(confirmacao, 'backgroundColor'))).toBeGreaterThanOrEqual(4.5)
+  })
+})
