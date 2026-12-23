@@ -52,12 +52,13 @@ describe('PlanoPage', () => {
   it('mostra tabela Free vs Premium com dois cards', () => {
     renderPage()
     expect(screen.getByText(/Gratuito/i)).toBeInTheDocument()
-    expect(screen.getByText(/R\$ 19/i)).toBeInTheDocument()
+    expect(screen.queryByText(/R\$ 19/i)).not.toBeInTheDocument()
   })
 
-  it('usuário FREE vê botão "Começar Premium"', () => {
+  it('usuário FREE vê que a contratação está indisponível', () => {
     renderPage()
-    expect(screen.getByRole('button', { name: /Começar Premium/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Começar Premium/i })).not.toBeInTheDocument()
+    expect(screen.getByText('Contratação indisponível')).toBeInTheDocument()
   })
 
   it('usuário PREMIUM vê badge "Plano ativo"', () => {

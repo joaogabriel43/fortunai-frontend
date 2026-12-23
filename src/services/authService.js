@@ -87,8 +87,8 @@ export async function login(username, password) {
 }
 
 // Registra novo usuário
-export async function registrar(email, senha) {
-  const response = await api.post('/auth/registrar', { email, senha });
+export async function registrar(email, senha, attribution) {
+  const response = await api.post('/auth/registrar', { email, senha, attribution });
   return response.data;
 }
 

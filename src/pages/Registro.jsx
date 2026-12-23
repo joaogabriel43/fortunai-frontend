@@ -1,3 +1,4 @@
+import { clearSignupAttribution, readSignupAttribution } from '../utils/signupAttribution';
 import React, { useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
@@ -38,7 +39,8 @@ const Registro = () => {
         setError('');
         setSuccess('');
         try {
-            await authService.registrar(email, senha);
+            await authService.registrar(email, senha, readSignupAttribution());
+            clearSignupAttribution();
 
             // LGPD: registrar consentimento logo após criar a conta
             try {

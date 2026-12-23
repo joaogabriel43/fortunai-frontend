@@ -2,7 +2,7 @@ import React from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import {
     Accordion, AccordionDetails, AccordionSummary, Box, Button, Chip, Container,
-    Divider, Grid, IconButton, Link, Paper, Typography,
+    Divider, Grid, Link, Paper, Typography,
 } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import SmartToyOutlinedIcon from '@mui/icons-material/SmartToyOutlined';
@@ -15,7 +15,6 @@ import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import CreditCardOffOutlinedIcon from '@mui/icons-material/CreditCardOffOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import GitHubIcon from '@mui/icons-material/GitHub';
 import useInView from '../components/landing/useInView';
 import PublicHeader from '../components/public/PublicHeader';
 import Seo from '../components/Seo';
@@ -40,7 +39,7 @@ const FEATURES = [
 const STATS = [
     { numero: '35+', rotulo: 'ferramentas de orçamento, investimento e IR' },
     { numero: 'Acesso antecipado', rotulo: 'Pondero está em desenvolvimento' },
-    { numero: 'Dados protegidos', rotulo: 'Dados tratados em conformidade com a LGPD.' },
+    { numero: 'Privacidade', rotulo: 'Consulte a Política de Privacidade.' },
     { numero: 'R$ 0', rotulo: 'para começar — sem cartão de crédito' },
 ];
 
@@ -53,7 +52,7 @@ const PASSOS = [
 const FAQ = [
     { p: 'O Pondero é gratuito?', r: 'Sim — o plano gratuito cobre o essencial do orçamento e dos investimentos. Recursos avançados (como a apuração de IR e análises exclusivas) fazem parte do plano Premium.' },
     { p: 'Preciso informar dados do meu banco ou cartão?', r: 'Não. Você lança pelo chat, importa extratos CSV/OFX ou escaneia notas fiscais. Os cartões do orçamento são 100% virtuais — nunca pedimos número real, CVV ou validade.' },
-    { p: 'Meus dados estão seguros?', r: 'Senhas com bcrypt, sessão com tokens rotativos de curta duração, consentimento LGPD explícito e exclusão total da conta quando você quiser.' },
+    { p: 'Meus dados estão seguros?', r: 'A Política de Privacidade explica como os dados são tratados e quais são as opções da sua conta.' },
     { p: 'Como a IA participa da experiência?', r: 'A IA ajuda a interpretar registros em linguagem natural e a organizar informações. Análises, simulações e cálculos financeiros seguem regras determinísticas do sistema, mantendo você no controle das decisões.' },
 ];
 
@@ -214,7 +213,7 @@ const LandingPage = () => {
                             </Typography>
                             <Grid container spacing={3}>
                                 {[
-                                    { icon: ShieldOutlinedIcon, texto: 'Lei Geral de Proteção de Dados (LGPD) de ponta a ponta: consentimento explícito e exclusão total da conta quando você quiser.' },
+                                    { icon: ShieldOutlinedIcon, texto: 'Consulte como tratamos seus dados e quais são as opções da sua conta na Política de Privacidade.' },
                                     { icon: LockOutlinedIcon, texto: 'Senha criptografada (bcrypt) e sessão com tokens rotativos de curta duração.' },
                                     { icon: CreditCardOffOutlinedIcon, texto: 'Nunca pedimos os dados reais do seu cartão — os cartões do orçamento são 100% virtuais.' },
                                 ].map((s, i) => (
@@ -279,10 +278,6 @@ const LandingPage = () => {
                                 investimentos e IR em um só lugar.
                             </Typography>
                             <Box sx={{ display: 'flex', gap: 0.5 }}>
-                                <IconButton size="small" aria-label="GitHub do Pondero"
-                                    component="a" href="https://github.com/joaogabriel43/fortunai-frontend" target="_blank" rel="noopener noreferrer">
-                                    <GitHubIcon fontSize="small" />
-                                </IconButton>
                             </Box>
                         </Grid>
                         <Grid size={{ xs: 6, md: 4 }}>

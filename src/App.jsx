@@ -1,3 +1,4 @@
+import { captureSignupAttribution } from './utils/signupAttribution';
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -51,6 +52,7 @@ const ROTAS_SEM_MODAL = ['/termos', '/privacidade', '/login', '/registrar', '/st
 function AppContent({ children }) {
     const { user } = useAuth();
     const location = useLocation();
+    React.useEffect(() => captureSignupAttribution(location.search), [location.search]);
     const [consentimentoPendente, setConsentimentoPendente] = useState(false);
 
     useEffect(() => {

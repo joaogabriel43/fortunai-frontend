@@ -1,6 +1,6 @@
 import React from 'react'
 import {
-  Box, Typography, Card, CardContent, Chip, Button, Divider,
+  Box, Typography, Card, CardContent, Chip, Divider,
   List, ListItem, ListItemIcon, ListItemText, Accordion,
   AccordionSummary, AccordionDetails,
 } from '@mui/material'
@@ -9,7 +9,6 @@ import CheckIcon from '@mui/icons-material/Check'
 import CloseIcon from '@mui/icons-material/Close'
 import StarIcon from '@mui/icons-material/Star'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import { useNavigate } from 'react-router-dom'
 import usePlano from '../hooks/usePlano'
 
 const FEATURES_FREE = [
@@ -28,12 +27,8 @@ const FEATURES_PREMIUM = FEATURES_FREE.map(f => ({ ...f, incluido: true }))
 
 const FAQ = [
   {
-    q: 'Como faço upgrade?',
-    a: 'Entre em contato por e-mail em contato@pondero.com.br e nossa equipe ativa o Premium manualmente.',
-  },
-  {
-    q: 'Posso cancelar?',
-    a: 'Sim, a qualquer momento. Basta nos contatar e seu plano volta para Free imediatamente.',
+    q: 'É possível contratar o Premium?',
+    a: 'A contratação do Premium ainda não está disponível pelo Pondero.',
   },
   {
     q: 'Meus dados ficam salvos?',
@@ -43,10 +38,6 @@ const FAQ = [
 
 const PlanoPage = () => {
   const { plano, isPremium, loading } = usePlano()
-  // useNavigate kept for potential future use (back button, etc.)
-  // eslint-disable-next-line no-unused-vars
-  const navigate = useNavigate()
-
   return (
     <Box sx={{ width: '100%', maxWidth: 900, mx: 'auto', px: { xs: 2, md: 4 }, py: 4 }}>
       {/* Header */}
@@ -55,7 +46,7 @@ const PlanoPage = () => {
           Escolha seu plano
         </Typography>
         <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-          Comece gratuitamente, faça upgrade quando precisar
+          Consulte os recursos e o plano atual da sua conta
         </Typography>
         {!loading && (
           <Chip
@@ -124,11 +115,6 @@ const PlanoPage = () => {
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
               <Typography variant="h6" fontWeight={700} sx={{ color: 'text.primary' }}>Premium</Typography>
               <Box sx={{ display: 'flex', gap: 1 }}>
-                <Chip
-                  label="Recomendado"
-                  size="small"
-                  sx={(theme) => ({ bgcolor: alpha(theme.palette.primary.main, 0.3), color: 'primary.light', fontSize: 11 })}
-                />
                 {isPremium && (
                   <Chip
                     label="Plano ativo"
@@ -138,8 +124,9 @@ const PlanoPage = () => {
                 )}
               </Box>
             </Box>
-            <Typography variant="h3" fontWeight={900} sx={{ color: 'text.primary', mb: 0.5 }}>R$ 19,90</Typography>
-            <Typography variant="caption" color="text.secondary">por mês · cancele quando quiser</Typography>
+            {!isPremium && (
+              <Typography color="text.secondary">Contratação indisponível</Typography>
+            )}
             <Divider sx={{ my: 2 }} />
             <List dense disablePadding>
               {FEATURES_PREMIUM.map((f, i) => (
@@ -154,23 +141,6 @@ const PlanoPage = () => {
                 </ListItem>
               ))}
             </List>
-            <Button
-              variant="contained"
-              fullWidth
-              disabled={isPremium}
-              startIcon={<StarIcon />}
-              onClick={() => {
-                if (!isPremium) {
-                  window.location.href = 'mailto:contato@pondero.com.br?subject=Upgrade Premium Pondero'
-                }
-              }}
-              sx={{
-                mt: 3,
-                borderRadius: '10px', textTransform: 'none', fontWeight: 700, py: 1.2,
-              }}
-            >
-              {isPremium ? 'Plano ativo' : 'Começar Premium'}
-            </Button>
           </CardContent>
         </Card>
       </Box>

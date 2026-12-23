@@ -32,14 +32,12 @@ describe('LandingPage — página pública de apresentação (ADR-039)', () => {
         expect(screen.queryByText(/recomendação de investimento/i)).not.toBeInTheDocument()
     })
 
-    it('expande siglas na primeira menção e mantém a copy de conformidade da main', () => {
+    it('informa sobre privacidade sem prometer conformidade ou exclusão total', () => {
         renderLanding()
 
-        expect(screen.getByText('Dados protegidos')).toBeInTheDocument()
-        expect(screen.getByText('Dados tratados em conformidade com a LGPD.')).toBeInTheDocument()
-        expect(screen.queryByText(/100% em conformidade/i)).not.toBeInTheDocument()
-        expect(screen.getAllByText(/Lei Geral de Proteção de Dados \(LGPD\)/)).toHaveLength(1)
-        expect(screen.getByText(/assinaturas como Netflix, Uber One e iFood/)).toBeInTheDocument()
+        expect(screen.getByText('Consulte a Política de Privacidade.')).toBeInTheDocument()
+        expect(screen.queryByText(/em conformidade com a LGPD|LGPD.*ponta a ponta|exclusão total da conta/i)).not.toBeInTheDocument()
+        expect(screen.queryByRole('link', { name: 'GitHub do Pondero' })).not.toBeInTheDocument()
     })
 
     it('apresenta o estágio real do produto sem usar contagem técnica como prova social', () => {
