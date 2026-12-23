@@ -1,5 +1,7 @@
 # FortunAI — Contexto do Projeto
 
+> Versão: 1.1.0 | Última atualização: 2026-09-17
+
 ## Stack
 - Backend: Java 17 + Spring Boot 3 + PostgreSQL
 - Frontend: React + MUI v7 + Vite
@@ -52,6 +54,12 @@ NUNCA inverta esse contrato
 
 ## Erros Conhecidos e Como Evitá-los
 
+### [2026-09-17] Retomar redesign a partir de documentação desatualizada
+**O que aconteceu**: o resumo de design ainda indicava implementação pendente, embora o histórico local já registrasse a integração do redesign Pondero em 28/08/2026.
+**Por que**: o estado de uma conversa anterior foi tratado como estado atual do produto, sem confronto inicial com o código e o histórico de alterações.
+**Como prevenir**: antes de retomar um redesign, cruzar decisões aprovadas, especificações, protótipos, código da cópia de trabalho identificada e histórico de alterações. Registrar separadamente: aprovação do design, implementação, validação visual e publicação. A existência de código ou de um merge não comprova validação visual nem publicação.
+**Padrão adotado**: preservar o trabalho existente e propor refinamentos a partir de evidências atuais; identificar divergências sem promover recomendações a decisões aprovadas.
+
 ### [2026-07-19] Erro: heading aninhado em DialogTitle (React 19)
 **O que aconteceu**: `Typography variant="h6"` usado dentro de `DialogTitle` do MUI gera `<h6>` dentro do `<h2>` que o `DialogTitle` já renderiza. React 19 loga isso como erro de hidratação no console ("In HTML, <h6> cannot be a child of <h2>").
 **Por que**: o `variant` do `Typography` define a tag HTML por padrão (h6 → `<h6>`), e o `DialogTitle` já é semanticamente um `<h2>`.
@@ -67,5 +75,6 @@ NUNCA inverta esse contrato
 **Atenção ao contar testes**: uma execução com forks falhando reporta um total PARCIAL (ex.: 273) sem falhar visivelmente. Sempre conferir o número de arquivos (`Test Files X passed (X)`) — se o total de arquivos for menor que o esperado, a contagem de testes está incompleta.
 
 ## 📝 Changelog do AGENTS.md
+- 2026-09-17 (1.1.0): registrado, com autorização do criador, o confronto entre documentação e implementação antes de retomar redesigns; separados os estados de aprovação, implementação, validação visual e publicação.
 - 2026-09-11: documentado o comando direto e confiável do Vitest com um worker no Windows, sem o wrapper npm.
 - 2026-07-19: adicionadas seções "Erros Conhecidos" e "Configurações do Ambiente" (heading aninhado em DialogTitle; timeout de forks do Vitest); corrigida a contagem de testes em "Estado Atual" para os números reais medidos em clone limpo (958 backend / 441 frontend).
