@@ -41,23 +41,33 @@ const dentroDoPrazo = (valor) => {
   return Number.isNaN(instante) ? dia(valor) >= hojeLocal() : Date.now() < instante
 }
 
-// F-116: o chip da CANCELADA diz o que ainda está em curso. Precedência:
-// reembolso em andamento > inadimplência > acesso vigente > "Cancelada".
-// O reembolso vem primeiro porque é dinheiro em trânsito; a inadimplência vem antes do acesso
-// porque a data já aparece na linha "Acesso até" e o motivo não aparece em nenhum outro lugar.
-// `motivoCancelamento` ainda não existe no AssinaturaStatusDTO: ausente, nada muda.
+// "dd/mm" do fim do acesso; F-117: o ano só aparece quando difere do ano corrente.
+const acessoCurto = (acessoAte) => {
+  const ate = dia(acessoAte)
+  const ano = ate.slice(0, 4) === hojeLocal().slice(0, 4) ? undefined : 'numeric'
+  return formatarDataLocal(ate, { day: '2-digit', month: '2-digit', year: ano })
+}
+
+// F-116/F-118: o chip da CANCELADA diz o que ainda está em curso. Precedência:
+// reembolso em andamento > falta de pagamento > acesso vigente > "Cancelada".
+// O reembolso vem primeiro porque é dinheiro em trânsito; a falta de pagamento vem antes do acesso
+// porque o motivo não aparece em nenhum outro lugar (a data, se vigente, vai junto no mesmo selo).
+// `motivoCancelamento` (contrato T-114): FALTA_DE_PAGAMENTO | PEDIDO_DO_USUARIO | REEMBOLSO | null.
+// Só FALTA_DE_PAGAMENTO muda o selo; ausente, null ou valor desconhecido seguem o fluxo sem motivo.
 const rotuloCancelada = (assinatura) => {
   if (assinatura.reembolsoEmProcessamento) return { texto: 'Cancelada — reembolso em andamento', cor: 'warning' }
-  if (assinatura.motivoCancelamento === 'INADIMPLENCIA') return { texto: 'Cancelada por falta de pagamento', cor: 'error' }
-  if (dentroDoPrazo(assinatura.acessoAte)) {
-    const ate = dia(assinatura.acessoAte)
-    // F-117: o ano só aparece quando difere do ano corrente.
-    const ano = ate.slice(0, 4) === hojeLocal().slice(0, 4) ? undefined : 'numeric'
-    const curta = formatarDataLocal(ate, { day: '2-digit', month: '2-digit', year: ano })
-    return { texto: `Cancelada — acesso até ${curta}`, cor: 'warning' }
+  const vigente = dentroDoPrazo(assinatura.acessoAte)
+  if (assinatura.motivoCancelamento === 'FALTA_DE_PAGAMENTO') {
+    const texto = 'Cancelada por falta de pagamento'
+    return { texto: vigente ? `${texto} — acesso até ${acessoCurto(assinatura.acessoAte)}` : texto, cor: 'error' }
   }
+  if (vigente) return { texto: `Cancelada — acesso até ${acessoCurto(assinatura.acessoAte)}`, cor: 'warning' }
   return ROTULO_STATUS[STATUS.CANCELADA]
 }
+
+// F-118: o texto do chip outlined usa `statusText` (≥ 4,5:1 nos dois temas); `*.main` dá ~2,9:1 no claro.
+// A prop `color` continua definindo a borda e a classe MuiChip-color*. `default` fica com o texto padrão.
+const TEXTO_DO_CHIP = { success: 'statusText.positive', warning: 'statusText.warning', error: 'statusText.negative' }
 
 const MENSAGEM_ERRO_CANCELAR = {
   gateway: 'O Mercado Pago não respondeu. Tente de novo em instantes; nada foi alterado.',
@@ -196,7 +206,13 @@ export default function AssinaturaStatus({ onSuccess }) {
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', mb: '8px' }}>
         <Typography sx={{ fontWeight: 700 }}>Premium {mensal ? 'mensal' : 'anual'}</Typography>
-        <Chip size="small" label={rotulo.texto} color={rotulo.cor} variant="outlined" />
+        <Chip size="small" label={rotulo.texto} color={rotulo.cor} variant="outlined" sx={{
+          color: TEXTO_DO_CHIP[rotulo.cor],
+          // Em tela estreita o rótulo longo quebra linha; o padrão do MUI corta a data com reticências.
+          // Com height 'auto' a altura é a soma do conteúdo: line-height 18 + padding 2+2 + borda 2 = 24px,
+          // a mesma do size="small" com uma linha (duas linhas = 42px). Px explícito: o tema usa spacing 4.
+          height: 'auto', minHeight: 24, '& .MuiChip-label': { whiteSpace: 'normal', lineHeight: '18px', py: '2px' },
+        }} />
       </Box>
 
       <Box sx={(t) => ({ borderTop: `1px solid ${t.palette.lines.subtle}`, mt: '8px' })}>

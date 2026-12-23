@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { ThemeProvider } from '@mui/material/styles'
-import theme from '../../../theme'
+import theme, { createAppTheme } from '../../../theme'
+import { ratio } from '../../../__tests__/contraste'
 import AssinaturaStatus from '../AssinaturaStatus'
 import { assinaturaService } from '../../../services/assinaturaService'
 
@@ -565,11 +566,11 @@ describe('regressão: rótulos de cancelamento (F-116)', () => {
     ['instante com offset mostra o dia de Brasília', { acessoAte: '2099-01-05T02:30:00Z' }, 'Cancelada — acesso até 04/01/2099', 'Warning'],
     ['reembolso em andamento sem acesso', { acessoAte: vencido, reembolsoEmProcessamento: true }, 'Cancelada — reembolso em andamento', 'Warning'],
     ['reembolso em andamento vence o acesso vigente', { reembolsoEmProcessamento: true }, 'Cancelada — reembolso em andamento', 'Warning'],
-    ['reembolso em andamento vence a inadimplência', { acessoAte: vencido, reembolsoEmProcessamento: true, motivoCancelamento: 'INADIMPLENCIA' }, 'Cancelada — reembolso em andamento', 'Warning'],
-    ['inadimplência sem acesso', { acessoAte: vencido, motivoCancelamento: 'INADIMPLENCIA' }, 'Cancelada por falta de pagamento', 'Error'],
-    ['inadimplência vence o acesso vigente', { motivoCancelamento: 'INADIMPLENCIA' }, 'Cancelada por falta de pagamento', 'Error'],
-    ['outro motivo, sem acesso', { acessoAte: vencido, motivoCancelamento: 'SOLICITACAO_USUARIO' }, 'Cancelada', 'Default'],
-    ['outro motivo, acesso vigente', { motivoCancelamento: 'SOLICITACAO_USUARIO' }, 'Cancelada — acesso até 10/12', 'Warning'],
+    ['reembolso em andamento vence a falta de pagamento', { acessoAte: vencido, reembolsoEmProcessamento: true, motivoCancelamento: 'FALTA_DE_PAGAMENTO' }, 'Cancelada — reembolso em andamento', 'Warning'],
+    ['falta de pagamento sem acesso', { acessoAte: vencido, motivoCancelamento: 'FALTA_DE_PAGAMENTO' }, 'Cancelada por falta de pagamento', 'Error'],
+    ['falta de pagamento com acesso vigente', { motivoCancelamento: 'FALTA_DE_PAGAMENTO' }, 'Cancelada por falta de pagamento — acesso até 10/12', 'Error'],
+    ['pedido do usuário, sem acesso', { acessoAte: vencido, motivoCancelamento: 'PEDIDO_DO_USUARIO' }, 'Cancelada', 'Default'],
+    ['pedido do usuário, acesso vigente', { motivoCancelamento: 'PEDIDO_DO_USUARIO' }, 'Cancelada — acesso até 10/12', 'Warning'],
     ['motivo ausente (backend atual), sem acesso', { acessoAte: vencido }, 'Cancelada', 'Default'],
     ['motivo nulo, sem acesso', { acessoAte: null, motivoCancelamento: null }, 'Cancelada', 'Default'],
   ])('CANCELADA, %s', async (_, extra, texto, cor) => {
@@ -579,8 +580,8 @@ describe('regressão: rótulos de cancelamento (F-116)', () => {
     expect(corDoChip(chip)).toEqual([`MuiChip-color${cor}`])
   })
 
-  it('o motivo só vale para a CANCELADA: EXPIRADA por inadimplência segue "Expirada"', async () => {
-    assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status: 'EXPIRADA', acessoAte: null, motivoCancelamento: 'INADIMPLENCIA' })
+  it('o motivo só vale para a CANCELADA: EXPIRADA por falta de pagamento segue "Expirada"', async () => {
+    assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status: 'EXPIRADA', acessoAte: null, motivoCancelamento: 'FALTA_DE_PAGAMENTO' })
     renderStatus()
     const chip = (await screen.findByText('Expirada')).closest('.MuiChip-root')
     expect(corDoChip(chip)).toEqual(['MuiChip-colorError'])
@@ -623,5 +624,132 @@ describe('regressão: ano no selo de cancelada', () => {
     assinaturaService.status.mockResolvedValue(cancelada(acessoAte))
     renderStatus()
     expect(await screen.findByText(texto)).toBeInTheDocument()
+  })
+})
+
+// Relógio fixo em 14/11/2026 12:00 de Brasília (hojeLocal mockado no mesmo dia).
+const usarRelogioFixo = () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.parse('2026-11-14T12:00:00-03:00'))
+  })
+  afterEach(() => vi.useRealTimers())
+}
+const canceladaComMotivo = (extra) => ({
+  ...mensalAtiva, status: 'CANCELADA', cancelavel: false, proximaCobrancaEm: null, reembolsoDisponivelAte: null, ...extra,
+})
+const corDoChip = (chip) => [...chip.classList].filter((c) => /^MuiChip-color/.test(c))
+
+describe('regressão: selo de falta de pagamento comparava INADIMPLENCIA, o contrato envia FALTA_DE_PAGAMENTO (F-118)', () => {
+  usarRelogioFixo()
+  const vigente = '2026-12-10T23:59:59-03:00'
+  const anoSeguinte = '2027-01-05T10:00:00-03:00'
+  const vencido = '2026-11-13T10:00:00-03:00'
+
+  it.each([
+    ['FALTA_DE_PAGAMENTO, acesso vigente no mesmo ano', { motivoCancelamento: 'FALTA_DE_PAGAMENTO', acessoAte: vigente }, 'Cancelada por falta de pagamento — acesso até 10/12', 'Error'],
+    ['FALTA_DE_PAGAMENTO, acesso vigente no ano seguinte', { motivoCancelamento: 'FALTA_DE_PAGAMENTO', acessoAte: anoSeguinte }, 'Cancelada por falta de pagamento — acesso até 05/01/2027', 'Error'],
+    ['FALTA_DE_PAGAMENTO, acesso vencido', { motivoCancelamento: 'FALTA_DE_PAGAMENTO', acessoAte: vencido }, 'Cancelada por falta de pagamento', 'Error'],
+    ['FALTA_DE_PAGAMENTO, sem acessoAte', { motivoCancelamento: 'FALTA_DE_PAGAMENTO', acessoAte: null }, 'Cancelada por falta de pagamento', 'Error'],
+    ['FALTA_DE_PAGAMENTO com reembolso em andamento', { motivoCancelamento: 'FALTA_DE_PAGAMENTO', acessoAte: vigente, reembolsoEmProcessamento: true }, 'Cancelada — reembolso em andamento', 'Warning'],
+    ['PEDIDO_DO_USUARIO, acesso vigente', { motivoCancelamento: 'PEDIDO_DO_USUARIO', acessoAte: vigente }, 'Cancelada — acesso até 10/12', 'Warning'],
+    ['PEDIDO_DO_USUARIO, acesso vencido', { motivoCancelamento: 'PEDIDO_DO_USUARIO', acessoAte: vencido }, 'Cancelada', 'Default'],
+    ['REEMBOLSO, acesso vigente', { motivoCancelamento: 'REEMBOLSO', acessoAte: vigente }, 'Cancelada — acesso até 10/12', 'Warning'],
+    ['REEMBOLSO em andamento', { motivoCancelamento: 'REEMBOLSO', acessoAte: vencido, reembolsoEmProcessamento: true }, 'Cancelada — reembolso em andamento', 'Warning'],
+    ['null, acesso vigente', { motivoCancelamento: null, acessoAte: vigente }, 'Cancelada — acesso até 10/12', 'Warning'],
+    ['null, acesso vencido', { motivoCancelamento: null, acessoAte: vencido }, 'Cancelada', 'Default'],
+    ['valor desconhecido INADIMPLENCIA, acesso vigente', { motivoCancelamento: 'INADIMPLENCIA', acessoAte: vigente }, 'Cancelada — acesso até 10/12', 'Warning'],
+    ['valor desconhecido INADIMPLENCIA, acesso vencido', { motivoCancelamento: 'INADIMPLENCIA', acessoAte: vencido }, 'Cancelada', 'Default'],
+    ['valor desconhecido XYZ, acesso vencido', { motivoCancelamento: 'XYZ', acessoAte: vencido }, 'Cancelada', 'Default'],
+  ])('%s', async (_, extra, texto, cor) => {
+    assinaturaService.status.mockResolvedValue(canceladaComMotivo(extra))
+    renderStatus()
+    const chip = (await screen.findByText(texto)).closest('.MuiChip-root')
+    expect(chip.textContent).toBe(texto)
+    expect(corDoChip(chip)).toEqual([`MuiChip-color${cor}`])
+  })
+
+  it('REEMBOLSADA por falta de pagamento segue "Reembolsada"', async () => {
+    assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status: 'REEMBOLSADA', motivoCancelamento: 'FALTA_DE_PAGAMENTO' })
+    renderStatus()
+    expect((await screen.findByText('Reembolsada')).closest('.MuiChip-root').textContent).toBe('Reembolsada')
+    expect(screen.queryByText(/falta de pagamento/)).not.toBeInTheDocument()
+  })
+
+  // jsdom não tem layout: confere os estilos que dão 24px com uma linha (18 + 2 + 2 + borda 2)
+  // e a raiz com height auto + minHeight 24, para o chip crescer com duas linhas em vez de vazar.
+  it('o rótulo do chip permite quebra de linha (white-space normal) e confere as parcelas da altura', async () => {
+    assinaturaService.status.mockResolvedValue(
+      canceladaComMotivo({ motivoCancelamento: 'FALTA_DE_PAGAMENTO', acessoAte: vigente }),
+    )
+    renderStatus()
+    const rotulo = await screen.findByText('Cancelada por falta de pagamento — acesso até 10/12')
+    expect(rotulo).toHaveClass('MuiChip-label')
+    const estilo = getComputedStyle(rotulo)
+    expect(estilo.whiteSpace).toBe('normal')
+    expect(estilo.lineHeight).toBe('18px')
+    expect(estilo.paddingTop).toBe('2px')
+    expect(estilo.paddingBottom).toBe('2px')
+    const raiz = getComputedStyle(rotulo.closest('.MuiChip-root'))
+    expect(raiz.height).toBe('auto')
+    expect(raiz.minHeight).toBe('24px')
+  })
+
+  // Os três casos são comparados entre si; o valor é ancorado no caso sem o campo (backend atual).
+  it.each([
+    ['vigente', vigente, 'Cancelada — acesso até 10/12', 'Warning'],
+    ['vencido', vencido, 'Cancelada', 'Default'],
+  ])('motivo ausente, nulo e desconhecido renderizam igual (acesso %s)', async (_, acessoAte, texto, cor) => {
+    const html = async (extra) => {
+      assinaturaService.status.mockResolvedValue(canceladaComMotivo({ acessoAte, ...extra }))
+      const { container, unmount } = renderStatus()
+      const chip = (await screen.findByText(texto)).closest('.MuiChip-root')
+      const saida = { markup: container.innerHTML, chipTexto: chip.textContent, chipCor: corDoChip(chip) }
+      unmount()
+      return saida
+    }
+    const semCampo = await html({})
+    expect(semCampo.markup).toContain(`>${texto}<`)
+    expect(semCampo.chipTexto).toBe(texto)
+    expect(semCampo.chipCor).toEqual([`MuiChip-color${cor}`])
+    expect((await html({ motivoCancelamento: null })).markup).toBe(semCampo.markup)
+    expect((await html({ motivoCancelamento: 'INADIMPLENCIA' })).markup).toBe(semCampo.markup)
+  })
+})
+
+describe.each(['light', 'dark'])('regressão: texto do chip com contraste < 4,5:1 (F-118) — tema %s', (mode) => {
+  usarRelogioFixo()
+  const temaDoModo = createAppTheme(mode)
+  const papel = temaDoModo.palette.background.paper
+
+  it.each([
+    ['PENDENTE', { status: 'PENDENTE', acessoAte: null }, 'Aguardando pagamento'],
+    ['ATIVA', {}, 'Ativa'],
+    ['EM_ATRASO', { status: 'EM_ATRASO' }, 'Pagamento em atraso'],
+    ['CANCELADA com acesso vigente', canceladaComMotivo({ acessoAte: '2026-12-10T23:59:59-03:00' }), 'Cancelada — acesso até 10/12'],
+    ['CANCELADA com reembolso em andamento', canceladaComMotivo({ reembolsoEmProcessamento: true }), 'Cancelada — reembolso em andamento'],
+    ['CANCELADA por falta de pagamento com acesso', canceladaComMotivo({ motivoCancelamento: 'FALTA_DE_PAGAMENTO', acessoAte: '2026-12-10T23:59:59-03:00' }), 'Cancelada por falta de pagamento — acesso até 10/12'],
+    ['CANCELADA por falta de pagamento sem acesso', canceladaComMotivo({ motivoCancelamento: 'FALTA_DE_PAGAMENTO', acessoAte: null }), 'Cancelada por falta de pagamento'],
+    ['CANCELADA sem acesso', canceladaComMotivo({ acessoAte: null }), 'Cancelada'],
+    ['EXPIRADA', { status: 'EXPIRADA', acessoAte: null }, 'Expirada'],
+    ['REEMBOLSADA', { status: 'REEMBOLSADA' }, 'Reembolsada'],
+  ])('%s: texto >= 4,5:1 sobre o papel', async (_, extra, texto) => {
+    assinaturaService.status.mockResolvedValue({ ...mensalAtiva, ...extra })
+    render(
+      <ThemeProvider theme={temaDoModo}>
+        <MemoryRouter><AssinaturaStatus /></MemoryRouter>
+      </ThemeProvider>,
+    )
+    const chip = (await screen.findByText(texto)).closest('.MuiChip-root')
+    // O tema usa CSS variables: a cor computada é `var(--fa-palette-<caminho>)`, resolvida aqui
+    // contra a paleta do modo em teste.
+    const variavel = /^var\(--fa-palette-([^)]+)\)$/.exec(getComputedStyle(chip).color)
+    expect(variavel).not.toBeNull()
+    const cor = variavel[1].split('-').reduce((no, chave) => no?.[chave], temaDoModo.palette)
+    expect(cor).toMatch(/^#[0-9A-F]{6}$/i)
+    // A variável referenciada pelo chip precisa ser emitida no documento com o valor do token.
+    const emitido = getComputedStyle(document.documentElement).getPropertyValue(`--fa-palette-${variavel[1]}`)
+    expect(emitido.trim()).toBe(cor)
+    expect(ratio(cor, papel)).toBeGreaterThanOrEqual(4.5)
   })
 })
