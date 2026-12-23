@@ -273,7 +273,7 @@ function TabSeguranca({ onSuccess }) {
   const handleAlterarSenha = async () => {
     setError('')
     if (!senhaAtual || !novaSenha || !confirmar) { setError('Preencha todos os campos'); return }
-    if (novaSenha !== confirmar) { setError('A nova senha e confirmação não coincidem'); return }
+    if (novaSenha !== confirmar) { setError('A nova senha e a confirmação não coincidem'); return }
     if (novaSenha.length < 6) { setError('A nova senha deve ter pelo menos 6 caracteres'); return }
     setLoading(true)
     try {
@@ -359,7 +359,7 @@ function TabNotificacoes({ onSuccess }) {
       await configuracaoService.atualizarPreferencias(prefs)
       onSuccess('Preferências salvas com sucesso')
     } catch {
-      onSuccess('Erro ao salvar preferências')
+      onSuccess('Erro ao salvar preferências', 'error')
     } finally {
       setSaving(false)
     }

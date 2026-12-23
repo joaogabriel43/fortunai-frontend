@@ -120,7 +120,7 @@ describe('Configuracoes — pagina de configuracoes', () => {
     fireEvent.click(screen.getByRole('button', { name: /alterar senha/i }))
 
     await waitFor(() => {
-      expect(screen.getByText('A nova senha e confirmação não coincidem')).toBeInTheDocument()
+      expect(screen.getByText('A nova senha e a confirmação não coincidem')).toBeInTheDocument()
     })
     expect(mockService.alterarSenha).not.toHaveBeenCalled()
   })
