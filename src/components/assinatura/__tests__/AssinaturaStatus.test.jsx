@@ -56,7 +56,7 @@ describe('AssinaturaStatus', () => {
   it('não oferece cancelar quando cancelavel é false', async () => {
     assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status: 'CANCELADA', cancelavel: false, proximaCobrancaEm: null })
     renderStatus()
-    expect(await screen.findByText('Cancelada')).toBeInTheDocument()
+    expect(await screen.findByText('Cancelada — acesso até 10/12')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Cancelar assinatura' })).not.toBeInTheDocument()
   })
 
@@ -108,7 +108,7 @@ describe('AssinaturaStatus', () => {
       assinaturaService.cancelar.mockResolvedValue({ ...mensalAtiva, status: 'CANCELADA', cancelavel: false, proximaCobrancaEm: null })
       renderStatus()
       await abrirEConfirmar()
-      expect(await screen.findByText('Cancelada')).toBeInTheDocument()
+      expect(await screen.findByText('Cancelada — acesso até 10/12')).toBeInTheDocument()
       expect(assinaturaService.status).toHaveBeenCalledTimes(1)
       expect(screen.queryByRole('button', { name: 'Cancelar assinatura' })).not.toBeInTheDocument()
     })
@@ -337,7 +337,7 @@ describe('AssinaturaStatus', () => {
         vi.setSystemTime(agora)
         assinaturaService.status.mockResolvedValue({ ...canceladaNaJanela, reembolsoDisponivelAte: prazo })
         renderStatus()
-        expect(await screen.findByText('Cancelada')).toBeInTheDocument()
+        expect(await screen.findByText('Cancelada — acesso até 10/12')).toBeInTheDocument()
         expect(screen.queryAllByRole('button', { name: 'Pedir reembolso' })).toHaveLength(botoes)
         expect(screen.queryAllByText('Reembolso disponível até')).toHaveLength(botoes)
       })
@@ -356,15 +356,15 @@ describe('AssinaturaStatus', () => {
     })
 
     it.each([
-      ['reembolsoDisponivelAte nulo', { reembolsoDisponivelAte: null }],
-      ['reembolso em processamento', { reembolsoEmProcessamento: true }],
-      ['prazo vencido', { reembolsoDisponivelAte: '2026-11-13' }],
+      ['reembolsoDisponivelAte nulo', { reembolsoDisponivelAte: null }, 'Cancelada — acesso até 10/12'],
+      ['reembolso em processamento', { reembolsoEmProcessamento: true }, 'Cancelada — reembolso em andamento'],
+      ['prazo vencido', { reembolsoDisponivelAte: '2026-11-13' }, 'Cancelada — acesso até 10/12'],
       // Desistência do checkout: o backend devolve o campo nulo; a UI segue o campo, não o status.
-      ['PENDENTE cancelada', { acessoAte: null, reembolsoDisponivelAte: null }],
-    ])('%s: não oferece o reembolso', async (_, campos) => {
+      ['PENDENTE cancelada', { acessoAte: null, reembolsoDisponivelAte: null }, 'Cancelada'],
+    ])('%s: não oferece o reembolso', async (_, campos, rotulo) => {
       assinaturaService.status.mockResolvedValue({ ...canceladaNaJanela, ...campos })
       renderStatus()
-      expect(await screen.findByText('Cancelada')).toBeInTheDocument()
+      expect(await screen.findByText(rotulo)).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Pedir reembolso' })).not.toBeInTheDocument()
       expect(screen.queryByText('Reembolso disponível até')).not.toBeInTheDocument()
     })
@@ -503,13 +503,13 @@ describe('regressão: cor do status da assinatura', () => {
     ['ATIVA', {}, 'Ativa', 'Success'],
     ['PENDENTE', { acessoAte: null }, 'Aguardando pagamento', 'Warning'],
     ['EM_ATRASO', {}, 'Pagamento em atraso', 'Warning'],
-    ['CANCELADA com acesso vigente (agendado)', { status: 'CANCELADA' }, 'Cancelada', 'Warning'],
-    ['CANCELADA no último dia de acesso', { status: 'CANCELADA', acessoAte: '2026-11-14' }, 'Cancelada', 'Warning'],
-    ['CANCELADA com instante futuro com offset', { status: 'CANCELADA', acessoAte: '2099-01-01T10:00:00-03:00' }, 'Cancelada', 'Warning'],
+    ['CANCELADA com acesso vigente (agendado)', { status: 'CANCELADA' }, 'Cancelada — acesso até 10/12', 'Warning'],
+    ['CANCELADA no último dia de acesso', { status: 'CANCELADA', acessoAte: '2026-11-14' }, 'Cancelada — acesso até 14/11', 'Warning'],
+    ['CANCELADA com instante futuro com offset', { status: 'CANCELADA', acessoAte: '2099-01-01T10:00:00-03:00' }, 'Cancelada — acesso até 01/01', 'Warning'],
     ['CANCELADA com acesso vencido', { status: 'CANCELADA', acessoAte: '2026-11-01' }, 'Cancelada', 'Default'],
     ['CANCELADA com instante vencido', { status: 'CANCELADA', acessoAte: '2020-01-01T10:00:00-03:00' }, 'Cancelada', 'Default'],
     ['CANCELADA sem acesso (desistência)', { status: 'CANCELADA', acessoAte: null }, 'Cancelada', 'Default'],
-    ['CANCELADA com reembolso em processamento', { status: 'CANCELADA', acessoAte: '2020-01-01T10:00:00-03:00', reembolsoEmProcessamento: true }, 'Cancelada', 'Warning'],
+    ['CANCELADA com reembolso em processamento', { status: 'CANCELADA', acessoAte: '2020-01-01T10:00:00-03:00', reembolsoEmProcessamento: true }, 'Cancelada — reembolso em andamento', 'Warning'],
     ['EXPIRADA', { acessoAte: null }, 'Expirada', 'Error'],
     ['REEMBOLSADA', {}, 'Reembolsada', 'Default'],
     ['DESCONHECIDO', {}, 'DESCONHECIDO', 'Default'],
@@ -524,19 +524,70 @@ describe('regressão: cor do status da assinatura', () => {
   const instante = Date.parse(fimDoAcesso)
 
   it.each([
-    ['1 ms antes', 'Warning', instante - 1],
-    ['no instante', 'Default', instante],
-    ['1 ms depois', 'Default', instante + 1],
-  ])('CANCELADA %s de acessoAte: chip %s', async (_, cor, agora) => {
+    ['1 ms antes', 'Warning', instante - 1, 'Cancelada — acesso até 14/11'],
+    ['no instante', 'Default', instante, 'Cancelada'],
+    ['1 ms depois', 'Default', instante + 1, 'Cancelada'],
+  ])('CANCELADA %s de acessoAte: chip %s', async (_, cor, agora, texto) => {
     try {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(agora)
       assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status: 'CANCELADA', acessoAte: fimDoAcesso })
       renderStatus()
-      const chip = (await screen.findByText('Cancelada')).closest('.MuiChip-root')
+      const chip = (await screen.findByText(texto)).closest('.MuiChip-root')
       expect([...chip.classList].filter((c) => /^MuiChip-color/.test(c))).toEqual([`MuiChip-color${cor}`])
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('regressão: rótulos de cancelamento (F-116)', () => {
+  const corDoChip = (chip) => [...chip.classList].filter((c) => /^MuiChip-color/.test(c))
+  const vencido = '2026-11-01'
+
+  it('EM_ATRASO continua amarelo: ainda há acesso e a cobrança está sendo refeita', async () => {
+    assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status: 'EM_ATRASO' })
+    renderStatus()
+    const chip = (await screen.findByText('Pagamento em atraso')).closest('.MuiChip-root')
+    expect(corDoChip(chip)).toEqual(['MuiChip-colorWarning'])
+  })
+
+  it.each([
+    // hojeLocal mockado em 14/11; `mensalAtiva.acessoAte` é 10/12.
+    ['acesso vigente', {}, 'Cancelada — acesso até 10/12', 'Warning'],
+    ['último dia de acesso', { acessoAte: '2026-11-14' }, 'Cancelada — acesso até 14/11', 'Warning'],
+    ['dia e mês com dois dígitos', { acessoAte: '2027-01-05' }, 'Cancelada — acesso até 05/01', 'Warning'],
+    // 02:30 UTC de 05/01 = 23:30 de 04/01 em Brasília.
+    ['instante com offset mostra o dia de Brasília', { acessoAte: '2099-01-05T02:30:00Z' }, 'Cancelada — acesso até 04/01', 'Warning'],
+    ['reembolso em andamento sem acesso', { acessoAte: vencido, reembolsoEmProcessamento: true }, 'Cancelada — reembolso em andamento', 'Warning'],
+    ['reembolso em andamento vence o acesso vigente', { reembolsoEmProcessamento: true }, 'Cancelada — reembolso em andamento', 'Warning'],
+    ['reembolso em andamento vence a inadimplência', { acessoAte: vencido, reembolsoEmProcessamento: true, motivoCancelamento: 'INADIMPLENCIA' }, 'Cancelada — reembolso em andamento', 'Warning'],
+    ['inadimplência sem acesso', { acessoAte: vencido, motivoCancelamento: 'INADIMPLENCIA' }, 'Cancelada por falta de pagamento', 'Error'],
+    ['inadimplência vence o acesso vigente', { motivoCancelamento: 'INADIMPLENCIA' }, 'Cancelada por falta de pagamento', 'Error'],
+    ['outro motivo, sem acesso', { acessoAte: vencido, motivoCancelamento: 'SOLICITACAO_USUARIO' }, 'Cancelada', 'Default'],
+    ['outro motivo, acesso vigente', { motivoCancelamento: 'SOLICITACAO_USUARIO' }, 'Cancelada — acesso até 10/12', 'Warning'],
+    ['motivo ausente (backend atual), sem acesso', { acessoAte: vencido }, 'Cancelada', 'Default'],
+    ['motivo nulo, sem acesso', { acessoAte: null, motivoCancelamento: null }, 'Cancelada', 'Default'],
+  ])('CANCELADA, %s', async (_, extra, texto, cor) => {
+    assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status: 'CANCELADA', cancelavel: false, ...extra })
+    renderStatus()
+    const chip = (await screen.findByText(texto)).closest('.MuiChip-root')
+    expect(corDoChip(chip)).toEqual([`MuiChip-color${cor}`])
+  })
+
+  it('o motivo só vale para a CANCELADA: EXPIRADA por inadimplência segue "Expirada"', async () => {
+    assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status: 'EXPIRADA', acessoAte: null, motivoCancelamento: 'INADIMPLENCIA' })
+    renderStatus()
+    const chip = (await screen.findByText('Expirada')).closest('.MuiChip-root')
+    expect(corDoChip(chip)).toEqual(['MuiChip-colorError'])
+    expect(screen.queryByText('Cancelada por falta de pagamento')).not.toBeInTheDocument()
+  })
+
+  it('a linha "Acesso até" com a data por extenso continua junto do chip', async () => {
+    assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status: 'CANCELADA', cancelavel: false, proximaCobrancaEm: null })
+    renderStatus()
+    expect(await screen.findByText('Cancelada — acesso até 10/12')).toBeInTheDocument()
+    expect(screen.getByText('Acesso até')).toBeInTheDocument()
+    expect(screen.getAllByText('10 de dezembro de 2026')).toHaveLength(1)
   })
 })
