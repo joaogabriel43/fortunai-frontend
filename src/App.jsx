@@ -97,6 +97,7 @@ function App() {
                         <Route path="/login" element={<LoginPage />} />
                         <Route path="/registrar" element={<Registro />} />
                         <Route path="/status" element={<StatusPage />} />
+                        <Route path="/__q" element={<Questionario />} />
                         <Route path="/termos" element={<TermosUsoPage />} />
                         <Route path="/privacidade" element={<PoliticaPrivacidadePage />} />
 
