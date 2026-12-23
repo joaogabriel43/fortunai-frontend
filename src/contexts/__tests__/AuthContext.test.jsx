@@ -304,3 +304,180 @@ describe('regressão: sessão que expira com a tela parada não desloga', () => 
     expect(navegar).toHaveBeenCalledTimes(1)
   })
 })
+
+/**
+ * F-115: a releitura do storage (evento `storage` de outra aba, `visibilitychange`, `focus`)
+ * adotava em silêncio um token de OUTRO usuário (outro `sub`). A tela seguia com os dados do
+ * usuário A em memória enquanto as requisições saíam como B. `sub` diferente = recarregar a página.
+ */
+describe('regressão: token de outro usuário adotado em silêncio', () => {
+  const locationOriginal = window.location
+  let reload
+
+  const jwtDe = (sub) =>
+    `${base64Url({ alg: 'HS256', typ: 'JWT' })}.${base64Url({ sub, exp: agoraSegundos() + 3600 })}.assinatura`
+
+  const ConsumidorUsuario = () => {
+    const { user, isAuthenticated, loading } = useAuth()
+    return (
+      <div>
+        <span data-testid="loading">{String(loading)}</span>
+        <span data-testid="autenticado">{String(isAuthenticated)}</span>
+        <span data-testid="usuario">{user?.email ?? 'nenhum'}</span>
+      </div>
+    )
+  }
+
+  const renderizarComUsuarioA = async () => {
+    localStorage.setItem('authToken', jwtDe('a@test.com'))
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <ConsumidorUsuario />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+    await aguardarCarregamento()
+    expect(screen.getByTestId('usuario').textContent).toBe('a@test.com')
+  }
+
+  // Outra aba grava o token e o navegador avisa esta com um evento `storage`.
+  const outraAbaGrava = (valor) =>
+    act(async () => {
+      if (valor === null) localStorage.removeItem('authToken')
+      else localStorage.setItem('authToken', valor)
+      window.dispatchEvent(new StorageEvent('storage', { key: 'authToken', newValue: valor }))
+    })
+
+  const focar = () =>
+    act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+    reload = vi.fn()
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...locationOriginal, reload },
+    })
+    api.get.mockResolvedValue({ data: { email: 'a@test.com', questionarioRespondido: true } })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(window, 'location', { configurable: true, value: locationOriginal })
+  })
+
+  it('evento storage com token de outro sub: recarrega uma vez e não troca o usuário em memória', async () => {
+    await renderizarComUsuarioA()
+
+    await outraAbaGrava(jwtDe('b@test.com'))
+
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('usuario').textContent).toBe('a@test.com')
+    expect(api.get).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledTimes(0)
+  })
+
+  it('focus com token de outro sub no storage: recarrega uma vez e não troca o usuário em memória', async () => {
+    await renderizarComUsuarioA()
+
+    localStorage.setItem('authToken', jwtDe('b@test.com'))
+    await focar()
+
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('usuario').textContent).toBe('a@test.com')
+    expect(api.get).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledTimes(0)
+  })
+
+  it('storage e focus juntos com token de outro sub: recarrega uma vez só', async () => {
+    await renderizarComUsuarioA()
+
+    await outraAbaGrava(jwtDe('b@test.com'))
+    await focar()
+
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('/auth/me do carregamento volta depois de outra aba gravar token de outro sub: recarrega e não adota o usuário', async () => {
+    let responderMe
+    api.get.mockReturnValueOnce(new Promise((resolve) => { responderMe = resolve }))
+    localStorage.setItem('authToken', jwtDe('a@test.com'))
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <ConsumidorUsuario />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+
+    localStorage.setItem('authToken', jwtDe('b@test.com'))
+    await act(async () => {
+      responderMe({ data: { email: 'a@test.com', questionarioRespondido: true } })
+    })
+
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('usuario').textContent).toBe('nenhum')
+  })
+
+  it('evento storage com token do mesmo sub (refresh em outra aba): não recarrega e segue autenticado', async () => {
+    await renderizarComUsuarioA()
+
+    await outraAbaGrava(jwtDe('a@test.com') + 'x')
+
+    expect(reload).toHaveBeenCalledTimes(0)
+    expect(screen.getByTestId('usuario').textContent).toBe('a@test.com')
+    expect(screen.getByTestId('autenticado').textContent).toBe('true')
+    expect(navegar).toHaveBeenCalledTimes(0)
+  })
+
+  it('focus com token do mesmo sub: não recarrega e segue autenticado', async () => {
+    await renderizarComUsuarioA()
+
+    localStorage.setItem('authToken', jwtDe('a@test.com') + 'x')
+    await focar()
+
+    expect(reload).toHaveBeenCalledTimes(0)
+    expect(screen.getByTestId('usuario').textContent).toBe('a@test.com')
+    expect(screen.getByTestId('autenticado').textContent).toBe('true')
+    expect(navegar).toHaveBeenCalledTimes(0)
+  })
+
+  it('focus com token removido (logout em outra aba): desloga como hoje, sem recarregar', async () => {
+    await renderizarComUsuarioA()
+
+    localStorage.removeItem('authToken')
+    await focar()
+
+    expect(reload).toHaveBeenCalledTimes(0)
+    expect(screen.getByTestId('autenticado').textContent).toBe('false')
+    expect(navegar).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledWith('/login')
+  })
+
+  it('evento storage com token removido (logout em outra aba): desloga sem recarregar', async () => {
+    await renderizarComUsuarioA()
+
+    await outraAbaGrava(null)
+
+    expect(reload).toHaveBeenCalledTimes(0)
+    expect(screen.getByTestId('autenticado').textContent).toBe('false')
+    expect(navegar).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledWith('/login')
+  })
+
+  it('focus com token ilegível e sem refresh token: desloga (fail-closed), sem recarregar', async () => {
+    await renderizarComUsuarioA()
+
+    localStorage.setItem('authToken', 'nao-e-um-jwt')
+    await focar()
+
+    // Hoje o token ilegível é adotado e o timer (exp NaN) reavalia na hora e desloga.
+    await waitFor(() => expect(screen.getByTestId('autenticado').textContent).toBe('false'))
+    expect(reload).toHaveBeenCalledTimes(0)
+    expect(navegar).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledWith('/login')
+  })
+})

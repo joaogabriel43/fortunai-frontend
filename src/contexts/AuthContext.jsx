@@ -9,15 +9,31 @@ export const AuthContext = createContext(null);
 // L-5 (auditoria 2026-09-12): lê o `exp` do payload do JWT (base64url) só para decidir se a sessão
 // local ainda faz sentido — NÃO verifica assinatura (isso é papel do backend). Token ilegível ou
 // sem `exp` conta como expirado (fail-closed).
+// Payload decodificado, ou null se o token for ilegível.
+const lerPayload = (jwt) => {
+    try {
+        return JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    } catch (_) {
+        return null;
+    }
+};
+
 // Devolve o `exp` em milissegundos, ou NaN se o token for ilegível ou não tiver `exp` numérico.
 const expiracaoMs = (jwt) => {
-    try {
-        const payload = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-        const { exp } = JSON.parse(atob(payload));
-        return typeof exp === 'number' ? exp * 1000 : NaN;
-    } catch (_) {
-        return NaN;
-    }
+    const exp = lerPayload(jwt)?.exp;
+    return typeof exp === 'number' ? exp * 1000 : NaN;
+};
+
+// F-115: o token relido do storage é de outro usuário quando os dois `sub` são legíveis e
+// diferentes. Token ilegível não conta aqui: segue o caminho de hoje (fail-closed pelo `exp`).
+const subDoToken = (jwt) => {
+    const sub = lerPayload(jwt)?.sub;
+    return typeof sub === 'string' ? sub : null;
+};
+const deOutroUsuario = (relido, atual) => {
+    const subRelido = subDoToken(relido);
+    const subAtual = subDoToken(atual);
+    return !!subRelido && !!subAtual && subRelido !== subAtual;
 };
 
 // NaN > x é false: token ilegível conta como expirado.
@@ -52,7 +68,11 @@ export function AuthProvider({ children }) {
                     // RedefinirSenha, logout em outra aba): sem token no storage, não
                     // ressuscita o usuário e derruba também o token em memória, senão
                     // o ProtectedRoute renderiza o Layout com user nulo.
-                    if (getStoredToken()) {
+                    const atual = getStoredToken();
+                    if (atual && deOutroUsuario(atual, existingToken)) {
+                        // F-115: outra aba entrou com outra conta enquanto o /auth/me voava.
+                        window.location.reload();
+                    } else if (atual) {
                         setUser(response.data);
                     } else {
                         setUser(null);
@@ -144,6 +164,14 @@ export function AuthProvider({ children }) {
             if (encerrado) return;
             const atual = getStoredToken();
             if (atual && atual !== token) {
+                if (deOutroUsuario(atual, token)) {
+                    // F-115: outra aba entrou com outra conta. Adotar o token deixaria a tela com os
+                    // dados de A em memória e as requisições saindo como B: recarrega do zero.
+                    encerrado = true;
+                    clearTimeout(timer);
+                    window.location.reload();
+                    return;
+                }
                 // O interceptor rotacionou o token: o estado acompanha e o timer é refeito no novo `exp`.
                 setToken(atual);
                 return;
@@ -175,15 +203,22 @@ export function AuthProvider({ children }) {
             if (document.visibilityState === 'visible') reavaliar();
         };
 
+        // F-115: outra aba gravou ou apagou o token (key null = localStorage.clear()).
+        const aoMudarStorage = (evento) => {
+            if (evento.key === 'authToken' || evento.key === null) reavaliar();
+        };
+
         agendar();
         document.addEventListener('visibilitychange', aoVoltar);
         // Ao acordar o PC com a aba já visível, o visibilitychange pode não vir; o focus vem.
         window.addEventListener('focus', reavaliar);
+        window.addEventListener('storage', aoMudarStorage);
         return () => {
             encerrado = true;
             clearTimeout(timer);
             document.removeEventListener('visibilitychange', aoVoltar);
             window.removeEventListener('focus', reavaliar);
+            window.removeEventListener('storage', aoMudarStorage);
         };
     }, [token, logout]);
 
