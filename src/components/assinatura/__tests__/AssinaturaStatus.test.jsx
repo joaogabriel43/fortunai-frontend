@@ -520,15 +520,21 @@ describe('regressão: cor do status da assinatura', () => {
     expect([...chip.classList].filter((c) => /^MuiChip-color/.test(c))).toEqual([`MuiChip-color${cor}`])
   })
 
-  it('CANCELADA no instante exato de acessoAte já é neutra', async () => {
-    const acessoAte = '2026-11-14T10:00:00-03:00'
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(Date.parse(acessoAte))
+  const fimDoAcesso = '2026-11-14T10:00:00-03:00'
+  const instante = Date.parse(fimDoAcesso)
+
+  it.each([
+    ['1 ms antes', 'Warning', instante - 1],
+    ['no instante', 'Default', instante],
+    ['1 ms depois', 'Default', instante + 1],
+  ])('CANCELADA %s de acessoAte: chip %s', async (_, cor, agora) => {
     try {
-      assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status: 'CANCELADA', acessoAte })
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(agora)
+      assinaturaService.status.mockResolvedValue({ ...mensalAtiva, status: 'CANCELADA', acessoAte: fimDoAcesso })
       renderStatus()
       const chip = (await screen.findByText('Cancelada')).closest('.MuiChip-root')
-      expect([...chip.classList].filter((c) => /^MuiChip-color/.test(c))).toEqual(['MuiChip-colorDefault'])
+      expect([...chip.classList].filter((c) => /^MuiChip-color/.test(c))).toEqual([`MuiChip-color${cor}`])
     } finally {
       vi.useRealTimers()
     }
