@@ -209,7 +209,9 @@ export default function AssinaturaStatus({ onSuccess }) {
         <Chip size="small" label={rotulo.texto} color={rotulo.cor} variant="outlined" sx={{
           color: TEXTO_DO_CHIP[rotulo.cor],
           // Em tela estreita o rótulo longo quebra linha; o padrão do MUI corta a data com reticências.
-          height: 'auto', minHeight: 24, '& .MuiChip-label': { whiteSpace: 'normal', py: '4px' },
+          // Com height 'auto' a altura é a soma do conteúdo: line-height 18 + padding 2+2 + borda 2 = 24px,
+          // a mesma do size="small" com uma linha (duas linhas = 42px). Px explícito: o tema usa spacing 4.
+          height: 'auto', minHeight: 24, '& .MuiChip-label': { whiteSpace: 'normal', lineHeight: '18px', py: '2px' },
         }} />
       </Box>
 
