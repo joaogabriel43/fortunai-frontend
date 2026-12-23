@@ -50,7 +50,10 @@ const rotuloCancelada = (assinatura) => {
   if (assinatura.reembolsoEmProcessamento) return { texto: 'Cancelada — reembolso em andamento', cor: 'warning' }
   if (assinatura.motivoCancelamento === 'INADIMPLENCIA') return { texto: 'Cancelada por falta de pagamento', cor: 'error' }
   if (dentroDoPrazo(assinatura.acessoAte)) {
-    const curta = formatarDataLocal(dia(assinatura.acessoAte), { day: '2-digit', month: '2-digit' })
+    const ate = dia(assinatura.acessoAte)
+    // F-117: o ano só aparece quando difere do ano corrente.
+    const ano = ate.slice(0, 4) === hojeLocal().slice(0, 4) ? undefined : 'numeric'
+    const curta = formatarDataLocal(ate, { day: '2-digit', month: '2-digit', year: ano })
     return { texto: `Cancelada — acesso até ${curta}`, cor: 'warning' }
   }
   return ROTULO_STATUS[STATUS.CANCELADA]
