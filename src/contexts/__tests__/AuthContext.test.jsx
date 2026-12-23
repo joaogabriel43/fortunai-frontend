@@ -513,6 +513,28 @@ describe('regressão: token de outro usuário adotado em silêncio', () => {
     expect(screen.getByTestId('loading').textContent).toBe('true')
   })
 
+  it('/auth/me falha por rede com o token desta aba ainda no storage: apaga o token, não recarrega e desloga', async () => {
+    let falharMe
+    api.get.mockReturnValueOnce(new Promise((_, reject) => { falharMe = reject }))
+    localStorage.setItem('authToken', jwtDe('a@test.com'))
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <ConsumidorUsuario />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+
+    await act(async () => {
+      falharMe(new Error('rede'))
+    })
+
+    expect(localStorage.getItem('authToken')).toBe(null)
+    expect(reload).toHaveBeenCalledTimes(0)
+    expect(screen.getByTestId('loading').textContent).toBe('false')
+    expect(screen.getByTestId('autenticado').textContent).toBe('false')
+  })
+
   it('evento storage com token do mesmo sub (refresh em outra aba): não recarrega e segue autenticado', async () => {
     await renderizarComUsuarioA()
 
