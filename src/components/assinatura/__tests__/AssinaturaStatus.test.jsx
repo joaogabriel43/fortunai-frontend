@@ -12,9 +12,10 @@ vi.mock('../../../services/assinaturaService', async (importOriginal) => {
   const real = await importOriginal()
   return { ...real, assinaturaService: { status: vi.fn(), cancelar: vi.fn() } }
 })
+const hojeLocal = vi.hoisted(() => vi.fn())
 vi.mock('../../../utils/dateUtils', async (importOriginal) => {
   const real = await importOriginal()
-  return { ...real, hojeLocal: () => '2026-11-14' }
+  return { ...real, hojeLocal }
 })
 
 const mensalAtiva = {
@@ -33,7 +34,10 @@ const renderStatus = (onSuccess = vi.fn()) => render(
 )
 
 // resetAllMocks, não clearAllMocks: o clear não esvazia as filas de mock*Once.
-beforeEach(() => vi.resetAllMocks())
+beforeEach(() => {
+  vi.resetAllMocks()
+  hojeLocal.mockReturnValue('2026-11-14')
+})
 
 describe('AssinaturaStatus', () => {
   it('mostra status, próxima cobrança, acesso até e o texto do arrependimento', async () => {
@@ -608,5 +612,16 @@ describe('regressão: ano no selo de cancelada', () => {
     const chip = await screen.findByText('Cancelada — acesso até 10/12')
     expect(chip.textContent).toBe('Cancelada — acesso até 10/12')
     expect(screen.queryByText(/acesso até 10[/]12[/]/)).not.toBeInTheDocument()
+  })
+
+  // "Hoje" num ano diferente do relógio real: pega quem tirar o ano de `new Date()`.
+  it.each([
+    ['2028-01-01', 'Cancelada — acesso até 01/01/2028'],
+    ['2027-12-31', 'Cancelada — acesso até 31/12'],
+  ])('o ano corrente vem de hojeLocal: acesso em %s', async (acessoAte, texto) => {
+    hojeLocal.mockReturnValue('2027-12-31')
+    assinaturaService.status.mockResolvedValue(cancelada(acessoAte))
+    renderStatus()
+    expect(await screen.findByText(texto)).toBeInTheDocument()
   })
 })
