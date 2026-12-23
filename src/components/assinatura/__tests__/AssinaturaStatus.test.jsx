@@ -676,8 +676,9 @@ describe('regressão: selo de falta de pagamento comparava INADIMPLENCIA, o cont
     expect(screen.queryByText(/falta de pagamento/)).not.toBeInTheDocument()
   })
 
-  // jsdom não tem layout: confere os estilos que dão 24px com uma linha (18 + 2 + 2 + borda 2).
-  it('o rótulo do chip permite quebra de linha (white-space normal) e mantém a altura de uma linha', async () => {
+  // jsdom não tem layout: confere os estilos que dão 24px com uma linha (18 + 2 + 2 + borda 2)
+  // e a raiz com height auto + minHeight 24, para o chip crescer com duas linhas em vez de vazar.
+  it('o rótulo do chip permite quebra de linha (white-space normal) e confere as parcelas da altura', async () => {
     assinaturaService.status.mockResolvedValue(
       canceladaComMotivo({ motivoCancelamento: 'FALTA_DE_PAGAMENTO', acessoAte: vigente }),
     )
@@ -689,6 +690,9 @@ describe('regressão: selo de falta de pagamento comparava INADIMPLENCIA, o cont
     expect(estilo.lineHeight).toBe('18px')
     expect(estilo.paddingTop).toBe('2px')
     expect(estilo.paddingBottom).toBe('2px')
+    const raiz = getComputedStyle(rotulo.closest('.MuiChip-root'))
+    expect(raiz.height).toBe('auto')
+    expect(raiz.minHeight).toBe('24px')
   })
 
   // Os três casos são comparados entre si; o valor é ancorado no caso sem o campo (backend atual).
