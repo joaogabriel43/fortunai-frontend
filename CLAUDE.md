@@ -202,7 +202,7 @@ Todo componente sob `pages/Orcamento.jsx` que exibe dado mensal consome `useMesO
 
 ### [2026-09-13, revisto em 2026-12-22] Terminador de linha: o repositório guarda LF, a cópia local pode estar em CRLF
 **O que é**: no repositório o `AuthContext.jsx` (e os demais arquivos de texto) é LF; a cópia de trabalho no Windows aparece em CRLF por causa do `* text=auto` com `core.autocrlf`. A nota antiga ("`AuthContext.jsx` usa CRLF") olhava só a cópia local.
-**Como prevenir**: conferir o terminador no blob (`git cat-file -p :<arquivo> | grep -c $'\r'` deve dar 0), não no arquivo da pasta. Depois de editar por script, validar com `git diff --stat` que só as linhas pretendidas mudaram.
+**Como prevenir**: conferir o terminador no índice com `git ls-files --eol <arquivo>` (deve mostrar `i/lf`), não no arquivo da pasta. Não usar `git cat-file -p … | grep -c $'\r'`: no Git Bash essa checagem deu falso positivo no próprio CLAUDE.md (contou as 299 linhas de um blob sem nenhum CR). Depois de editar por script, validar com `git diff --stat` que só as linhas pretendidas mudaram.
 **Armadilha**: o `sed -i` do Git Bash regrava um arquivo CRLF como LF. Para edição por script, usar um `.py` que lê e grava com `newline=''`, ou a ferramenta Edit.
 
 ### [2026-09-18] Erro: guard de "sem script inline" reprova o JSON-LD
