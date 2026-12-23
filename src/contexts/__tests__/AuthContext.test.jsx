@@ -257,4 +257,50 @@ describe('regressão: sessão que expira com a tela parada não desloga', () => 
     expect(authLogout).toHaveBeenCalledTimes(1)
     expect(navegar).toHaveBeenCalledTimes(1)
   })
+
+  it('relógio volta 5 s depois do agendamento (NTP): o timer dispara antes do exp de parede, reagenda e desloga no exp', async () => {
+    await renderizarComToken(jwtComExp(T0_SEGUNDOS + 60))
+
+    // Mexe só no Date.now: o timer (monotônico) continua marcado para 60 s depois do render.
+    vi.setSystemTime(T0 - 5_000)
+
+    await avancar(61_000) // timer disparou com Date.now = T0 + 55 s: token ainda válido
+    expect(autenticado()).toBe('true')
+    expect(navegar).toHaveBeenCalledTimes(0)
+
+    await avancar(10_000) // Date.now = T0 + 66 s: passou do exp
+    expect(autenticado()).toBe('false')
+    expect(localStorage.getItem('authToken')).toBeNull()
+    expect(navegar).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledWith('/login')
+  })
+
+  it('focus na janela depois do exp (PC acordou com a aba visível, sem visibilitychange) reavalia e desloga', async () => {
+    await renderizarComToken(jwtComExp(T0_SEGUNDOS + 60))
+
+    vi.setSystemTime(T0 + 120_000)
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+
+    expect(autenticado()).toBe('false')
+    expect(localStorage.getItem('authToken')).toBeNull()
+    expect(navegar).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledWith('/login')
+  })
+
+  it('visibilitychange e focus juntos ao acordar, antes do re-render: logout uma vez só', async () => {
+    await renderizarComToken(jwtComExp(T0_SEGUNDOS + 60))
+
+    vi.setSystemTime(T0 + 120_000)
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('focus'))
+    })
+
+    expect(autenticado()).toBe('false')
+    expect(authLogout).toHaveBeenCalledTimes(1)
+    expect(navegar).toHaveBeenCalledTimes(1)
+  })
 })

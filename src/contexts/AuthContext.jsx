@@ -133,6 +133,8 @@ export function AuthProvider({ children }) {
     // tela parada não deslogava. Um timer no `exp` do token atual reavalia a sessão com o storage
     // daquele momento. Com refresh token NÃO renova por conta própria: renovar sozinho manteria
     // uma sessão ociosa viva para sempre; a próxima requisição passa pelo interceptor (ADR-029).
+    // Reexecuta também a cada troca de rota (`logout` depende de `navigate`); é idempotente:
+    // a limpeza desfaz timer e listeners e o novo agendamento sai do mesmo `exp`.
     useEffect(() => {
         if (!token) return undefined;
         let timer;
@@ -150,6 +152,13 @@ export function AuthProvider({ children }) {
                 encerrado = true;
                 clearTimeout(timer);
                 logout();
+                return;
+            }
+            // O timer é monotônico e o `exp` é relógio de parede: com a hora ajustada para trás ele
+            // dispara antes do vencimento. Ainda válido = reagenda (vencido com refresh fica com o interceptor).
+            if (!tokenExpirado(atual)) {
+                clearTimeout(timer);
+                agendar();
             }
         };
 
@@ -168,10 +177,13 @@ export function AuthProvider({ children }) {
 
         agendar();
         document.addEventListener('visibilitychange', aoVoltar);
+        // Ao acordar o PC com a aba já visível, o visibilitychange pode não vir; o focus vem.
+        window.addEventListener('focus', reavaliar);
         return () => {
             encerrado = true;
             clearTimeout(timer);
             document.removeEventListener('visibilitychange', aoVoltar);
+            window.removeEventListener('focus', reavaliar);
         };
     }, [token, logout]);
 
