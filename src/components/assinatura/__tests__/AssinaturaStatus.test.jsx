@@ -676,23 +676,25 @@ describe('regressão: selo de falta de pagamento comparava INADIMPLENCIA, o cont
     expect(screen.queryByText(/falta de pagamento/)).not.toBeInTheDocument()
   })
 
-  // Sem o campo (backend atual), com null ou com valor desconhecido a tela é a mesma de antes.
+  // Os três casos são comparados entre si; o valor é ancorado no caso sem o campo (backend atual).
   it.each([
-    ['vigente', vigente, 'Cancelada — acesso até 10/12'],
-    ['vencido', vencido, 'Cancelada'],
-  ])('motivo ausente, null ou desconhecido renderizam o mesmo HTML (acesso %s)', async (_, acessoAte, texto) => {
+    ['vigente', vigente, 'Cancelada — acesso até 10/12', 'Warning'],
+    ['vencido', vencido, 'Cancelada', 'Default'],
+  ])('motivo ausente, nulo e desconhecido renderizam igual (acesso %s)', async (_, acessoAte, texto, cor) => {
     const html = async (extra) => {
       assinaturaService.status.mockResolvedValue(canceladaComMotivo({ acessoAte, ...extra }))
       const { container, unmount } = renderStatus()
-      await screen.findByText(texto)
-      const saida = container.innerHTML
+      const chip = (await screen.findByText(texto)).closest('.MuiChip-root')
+      const saida = { markup: container.innerHTML, chipTexto: chip.textContent, chipCor: corDoChip(chip) }
       unmount()
       return saida
     }
     const semCampo = await html({})
-    expect(semCampo).toContain(`>${texto}<`)
-    expect(await html({ motivoCancelamento: null })).toBe(semCampo)
-    expect(await html({ motivoCancelamento: 'INADIMPLENCIA' })).toBe(semCampo)
+    expect(semCampo.markup).toContain(`>${texto}<`)
+    expect(semCampo.chipTexto).toBe(texto)
+    expect(semCampo.chipCor).toEqual([`MuiChip-color${cor}`])
+    expect((await html({ motivoCancelamento: null })).markup).toBe(semCampo.markup)
+    expect((await html({ motivoCancelamento: 'INADIMPLENCIA' })).markup).toBe(semCampo.markup)
   })
 })
 
@@ -726,6 +728,9 @@ describe.each(['light', 'dark'])('regressão: texto do chip com contraste < 4,5:
     expect(variavel).not.toBeNull()
     const cor = variavel[1].split('-').reduce((no, chave) => no?.[chave], temaDoModo.palette)
     expect(cor).toMatch(/^#[0-9A-F]{6}$/i)
+    // A variável referenciada pelo chip precisa ser emitida no documento com o valor do token.
+    const emitido = getComputedStyle(document.documentElement).getPropertyValue(`--fa-palette-${variavel[1]}`)
+    expect(emitido.trim()).toBe(cor)
     expect(ratio(cor, papel)).toBeGreaterThanOrEqual(4.5)
   })
 })
