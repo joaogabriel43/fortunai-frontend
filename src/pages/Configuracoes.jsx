@@ -315,7 +315,7 @@ function TabSeguranca({ onSuccess }) {
 
 // ── Aba Notificacoes ─────────────────────────────────────────────────────────
 
-function PrefsRow({ label, desc, checked, onChange }) {
+function PrefsRow({ label, desc, checked, onChange, disabled }) {
   return (
     <Box
       sx={(t) => ({
@@ -334,7 +334,7 @@ function PrefsRow({ label, desc, checked, onChange }) {
         <Typography sx={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.3 }}>{label}</Typography>
         <Typography sx={{ mt: '3px', fontSize: 13, color: 'text.secondary' }}>{desc}</Typography>
       </Box>
-      <Switch checked={checked} onChange={onChange} />
+      <Switch checked={checked} onChange={onChange} disabled={disabled} />
     </Box>
   )
 }
@@ -343,13 +343,20 @@ function TabNotificacoes({ onSuccess }) {
   const [prefs, setPrefs] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [tentativa, setTentativa] = useState(0)
 
   useEffect(() => {
     configuracaoService.getPreferencias()
       .then(setPrefs)
-      .catch(() => setPrefs({ temaEscuro: true, notificacaoEmailAtiva: true, digestSemanalAtivo: true }))
+      // F-112: sem leitura nao ha padrao a assumir — salvar gravaria por cima das reais.
+      .catch(() => {})
       .finally(() => setLoading(false))
-  }, [])
+  }, [tentativa])
+
+  const tentarNovamente = () => {
+    setLoading(true)
+    setTentativa((n) => n + 1)
+  }
 
   const toggle = (key) => setPrefs((p) => ({ ...p, [key]: !p[key] }))
 
@@ -367,27 +374,40 @@ function TabNotificacoes({ onSuccess }) {
 
   if (loading) return <CircularProgress size={24} />
 
+  const semLeitura = !prefs
+
   return (
     <SecaoCard
       titulo="Notificações"
       descricao="Escolha o que você quer receber por e-mail. Nada é enviado sem sua permissão."
     >
       <Stack sx={{ gap: '12px' }}>
+        {semLeitura && (
+          <Alert
+            severity="error"
+            sx={{ flexWrap: 'wrap', '& .MuiAlert-message': { flex: '1 1 200px' } }}
+            action={<Button color="inherit" size="small" onClick={tentarNovamente}>Tentar novamente</Button>}
+          >
+            Não foi possível carregar suas preferências. A edição fica desativada para não sobrescrever o que está salvo.
+          </Alert>
+        )}
         <PrefsRow
           label="Notificações por e-mail"
           desc="Receba alertas de preço e orçamento por e-mail"
-          checked={prefs.notificacaoEmailAtiva}
+          checked={Boolean(prefs?.notificacaoEmailAtiva)}
           onChange={() => toggle('notificacaoEmailAtiva')}
+          disabled={semLeitura}
         />
         <PrefsRow
           label="Digest semanal"
           desc="Resumo financeiro toda segunda-feira"
-          checked={prefs.digestSemanalAtivo}
+          checked={Boolean(prefs?.digestSemanalAtivo)}
           onChange={() => toggle('digestSemanalAtivo')}
+          disabled={semLeitura}
         />
 
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', pt: '4px' }}>
-          <Button variant="contained" onClick={handleSalvar} disabled={saving}>
+          <Button variant="contained" onClick={handleSalvar} disabled={saving || semLeitura}>
             {saving ? <CircularProgress size={20} color="inherit" /> : 'Salvar preferências'}
           </Button>
         </Box>

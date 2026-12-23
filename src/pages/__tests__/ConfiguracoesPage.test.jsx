@@ -263,3 +263,40 @@ describe('regressão: erro ao salvar preferências aparece como sucesso', () => 
     expect(alerta).toHaveClass('MuiAlert-colorError')
   })
 })
+
+describe('regressão: falha ao ler as preferências deixa salvar os padrões por cima', () => {
+  const abrirNotificacoes = () => {
+    render(<Configuracoes />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Notificações' }))
+  }
+  const toggles = () => [...document.querySelectorAll('input[type="checkbox"]')]
+
+  it('mostra o erro, desabilita controles e não envia o PUT', async () => {
+    mockService.getPreferencias.mockRejectedValue(new Error('Network Error'))
+    abrirNotificacoes()
+
+    const salvar = await screen.findByRole('button', { name: 'Salvar preferências' })
+    expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível carregar suas preferências.')
+    expect(salvar).toBeDisabled()
+    expect(toggles().map((t) => t.disabled)).toEqual([true, true])
+
+    fireEvent.click(salvar)
+    expect(mockService.atualizarPreferencias).toHaveBeenCalledTimes(0)
+  })
+
+  it('"Tentar novamente" relê e libera a edição com os valores reais', async () => {
+    const reais = { temaEscuro: false, notificacaoEmailAtiva: false, digestSemanalAtivo: true }
+    mockService.getPreferencias.mockRejectedValueOnce(new Error('Network Error')).mockResolvedValue(reais)
+    mockService.atualizarPreferencias.mockResolvedValue(reais)
+    abrirNotificacoes()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tentar novamente' }))
+    const salvar = await screen.findByRole('button', { name: 'Salvar preferências' })
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(toggles().map((t) => [t.disabled, t.checked])).toEqual([[false, false], [false, true]])
+    await act(async () => { fireEvent.click(salvar) })
+    expect(mockService.atualizarPreferencias).toHaveBeenCalledWith(reais)
+    expect(mockService.getPreferencias).toHaveBeenCalledTimes(2)
+  })
+})
