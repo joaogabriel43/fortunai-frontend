@@ -1,6 +1,7 @@
 import React from 'react'
 import { Box, Button, Typography } from '@mui/material'
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline'
+import { ehErroDeChunk } from '../utils/lazyComRetry'
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -8,11 +9,17 @@ class ErrorBoundary extends React.Component {
     this.state = { hasError: false }
   }
 
-  static getDerivedStateFromError() {
-    return { hasError: true }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, erroDeChunk: ehErroDeChunk(error) }
   }
 
   handleReset = () => {
+    // O React.lazy guarda a promise rejeitada: remontar relançaria o mesmo erro, só recarregando.
+    // É clique do usuário, então não passa pela guarda de 60 s do recarregamento automático.
+    if (this.state.erroDeChunk) {
+      window.location.reload()
+      return
+    }
     this.setState({ hasError: false })
   }
 
