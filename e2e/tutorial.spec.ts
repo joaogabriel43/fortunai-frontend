@@ -12,10 +12,22 @@ test.describe('Tutorial de Onboarding', () => {
     const email = `tutorial-${ts}@fortunai-test.com`
     const senha = `TutTest${ts}!`
     const ctx = await playwrightRequest.newContext({ baseURL: BACKEND_URL })
-    await ctx.post('/api/auth/registrar', { data: { email, senha } })
+    const registroRes = await ctx.post('/api/auth/registrar', { data: { email, senha } })
+    if (registroRes.status() !== 201) {
+      throw new Error(
+        `Falha ao registrar usuário de tutorial: ${registroRes.status()} ${await registroRes.text()} ` +
+          '(429 = rate limit de 5 registros/h por IP; reiniciar o backend zera os buckets)',
+      )
+    }
     const loginRes = await ctx.post('/api/auth/login', {
       data: { username: email, password: senha },
     })
+    if (loginRes.status() !== 200) {
+      throw new Error(
+        `Falha no login do usuário de tutorial: ${loginRes.status()} ${await loginRes.text()} ` +
+          '(429 = rate limit de 10 logins/min por IP)',
+      )
+    }
     const { token } = await loginRes.json()
     const consentimentoRes = await ctx.post('/api/conta/consentimento', {
       headers: { Authorization: `Bearer ${token}` },

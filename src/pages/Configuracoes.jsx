@@ -111,14 +111,14 @@ function TabPerfil({ onSuccess }) {
 
   const handleSalvar = async () => {
     setError('')
-    if (!nome.trim() || !email.trim()) { setError('Nome e email sao obrigatorios'); return }
+    if (!nome.trim() || !email.trim()) { setError('Nome e email são obrigatórios'); return }
     setLoading(true)
     try {
       await configuracaoService.atualizarPerfil(nome.trim(), email.trim())
       await updateUser()
       onSuccess('Perfil atualizado com sucesso')
     } catch {
-      setError('Nao foi possivel salvar o perfil. Tente novamente.')
+      setError('Não foi possível salvar o perfil. Tente novamente.')
     } finally {
       setLoading(false)
     }
@@ -151,7 +151,7 @@ function TabPerfil({ onSuccess }) {
     <Stack sx={{ gap: '20px' }}>
       <SecaoCard
         titulo="Identidade"
-        descricao="Sua foto e seu nome aparecem no menu lateral e nos relatorios exportados."
+        descricao="Sua foto e seu nome aparecem no menu lateral e nos relatórios exportados."
       >
         {/* O problema relatado nascia aqui: o respiro vinha de `spacing={2}` (8px na base
             4) e o botao de camera ficava colado em `bottom:0/right:0`, invadindo o pouco
@@ -224,7 +224,7 @@ function TabPerfil({ onSuccess }) {
                 lineHeight: 1.25,
               }}
             >
-              {displayName || 'Usuario'}
+              {displayName || 'Usuário'}
             </Typography>
             {user?.email && (
               <Typography sx={{ mt: '3px', fontSize: 13.5, color: 'text.secondary' }}>
@@ -232,7 +232,7 @@ function TabPerfil({ onSuccess }) {
               </Typography>
             )}
             <Typography sx={{ mt: '10px', fontSize: 12.5, color: 'text.disabled' }}>
-              JPG ou PNG, ate 5 MB
+              JPG ou PNG, até 5 MB
             </Typography>
           </Box>
         </Box>
@@ -240,7 +240,7 @@ function TabPerfil({ onSuccess }) {
 
       <SecaoCard
         titulo="Dados pessoais"
-        descricao="Usados para identificar sua conta e enviar as comunicacoes do Pondero."
+        descricao="Usados para identificar sua conta e enviar as comunicações do Pondero."
       >
         <Stack sx={{ gap: '16px' }}>
           <CamposGrid>
@@ -273,7 +273,7 @@ function TabSeguranca({ onSuccess }) {
   const handleAlterarSenha = async () => {
     setError('')
     if (!senhaAtual || !novaSenha || !confirmar) { setError('Preencha todos os campos'); return }
-    if (novaSenha !== confirmar) { setError('A nova senha e confirmacao nao coincidem'); return }
+    if (novaSenha !== confirmar) { setError('A nova senha e a confirmação não coincidem'); return }
     if (novaSenha.length < 6) { setError('A nova senha deve ter pelo menos 6 caracteres'); return }
     setLoading(true)
     try {
@@ -282,7 +282,7 @@ function TabSeguranca({ onSuccess }) {
       onSuccess('Senha alterada com sucesso')
     } catch (err) {
       const status = err.response?.status
-      setError(status === 422 ? 'Senha atual incorreta' : 'Nao foi possivel alterar a senha')
+      setError(status === 422 ? 'Senha atual incorreta' : 'Não foi possível alterar a senha')
     } finally {
       setLoading(false)
     }
@@ -291,7 +291,7 @@ function TabSeguranca({ onSuccess }) {
   return (
     <SecaoCard
       titulo="Alterar senha"
-      descricao="Confirme a senha atual antes de definir uma nova. Minimo de 6 caracteres."
+      descricao="Confirme a senha atual antes de definir uma nova. Mínimo de 6 caracteres."
     >
       <Stack sx={{ gap: '16px' }}>
         <TextField label="Senha atual" type="password" value={senhaAtual} onChange={(e) => setSenhaAtual(e.target.value)} fullWidth />
@@ -357,9 +357,9 @@ function TabNotificacoes({ onSuccess }) {
     setSaving(true)
     try {
       await configuracaoService.atualizarPreferencias(prefs)
-      onSuccess('Preferencias salvas com sucesso')
+      onSuccess('Preferências salvas com sucesso')
     } catch {
-      onSuccess('Erro ao salvar preferencias')
+      onSuccess('Erro ao salvar preferências', 'error')
     } finally {
       setSaving(false)
     }
@@ -369,13 +369,13 @@ function TabNotificacoes({ onSuccess }) {
 
   return (
     <SecaoCard
-      titulo="Notificacoes"
-      descricao="Escolha o que voce quer receber por e-mail. Nada e enviado sem sua permissao."
+      titulo="Notificações"
+      descricao="Escolha o que você quer receber por e-mail. Nada é enviado sem sua permissão."
     >
       <Stack sx={{ gap: '12px' }}>
         <PrefsRow
-          label="Notificacoes por e-mail"
-          desc="Receba alertas de preco e orcamento por e-mail"
+          label="Notificações por e-mail"
+          desc="Receba alertas de preço e orçamento por e-mail"
           checked={prefs.notificacaoEmailAtiva}
           onChange={() => toggle('notificacaoEmailAtiva')}
         />
@@ -388,7 +388,7 @@ function TabNotificacoes({ onSuccess }) {
 
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', pt: '4px' }}>
           <Button variant="contained" onClick={handleSalvar} disabled={saving}>
-            {saving ? <CircularProgress size={20} color="inherit" /> : 'Salvar preferencias'}
+            {saving ? <CircularProgress size={20} color="inherit" /> : 'Salvar preferências'}
           </Button>
         </Box>
       </Stack>
@@ -415,7 +415,7 @@ function TabConta({ onSuccess }) {
       <SecaoCard
         titulo="Zona de Perigo"
         tone="danger"
-        descricao="Acoes definitivas sobre a sua conta. Leia com atencao antes de prosseguir."
+        descricao="Ações definitivas sobre a sua conta. Leia com atenção antes de prosseguir."
       >
         <Typography variant="body2" color="text.secondary" sx={{ mb: '16px', maxWidth: 620 }}>
           A exclusão da conta é <strong>permanente</strong> e remove todos os seus dados —
@@ -442,7 +442,7 @@ function TabConta({ onSuccess }) {
 
 // ── Pagina principal ─────────────────────────────────────────────────────────
 
-const ABAS = ['Perfil', 'Seguranca', 'Notificacoes', 'Conta']
+const ABAS = ['Perfil', 'Segurança', 'Notificações', 'Conta']
 
 export default function Configuracoes() {
   const [tab, setTab] = useState(0)
@@ -471,7 +471,7 @@ export default function Configuracoes() {
           Configurações
         </Typography>
         <Typography sx={{ mt: '6px', fontSize: 14, color: 'text.secondary', maxWidth: 620 }}>
-          Gerencie seu perfil, sua senha, as notificacoes que recebe e os dados da sua conta.
+          Gerencie seu perfil, sua senha, as notificações que recebe e os dados da sua conta.
         </Typography>
       </Box>
 

@@ -10,16 +10,26 @@ import { test, expect, request as playwrightRequest } from '@playwright/test'
  * no backend apontado por PLAYWRIGHT_API_URL — em produção, uma conta
  * descartável com consentimento LGPD fabricado a cada execução.
  *
- * Uso local:   PLAYWRIGHT_BASE_URL=https://pondero.com.br \
+ * PLAYWRIGHT_API_URL é obrigatória: não há default (antes apontava para produção).
+ *
+ * Uso local:   PLAYWRIGHT_BASE_URL=https://www.pondero.com.br \
  *              PLAYWRIGHT_API_URL=https://api.pondero.com.br \
  *              npm run test:smoke
  *
  * No CI: executado pelo job "smoke" pós-deploy (ci.yml do repo finassistant).
  */
 
-const API_URL = process.env.PLAYWRIGHT_API_URL || 'https://api.pondero.com.br'
+const API_URL = process.env.PLAYWRIGHT_API_URL
 
 test.describe('Smoke Tests — Produção', () => {
+
+  // Cobre quem carrega este spec por outro config. No beforeAll, e não no topo do
+  // módulo, para não derrubar a coleta da suíte E2E inteira do config principal.
+  test.beforeAll(() => {
+    if (!API_URL) {
+      throw new Error('Defina PLAYWRIGHT_API_URL para rodar o smoke (ex.: http://localhost:3333).')
+    }
+  })
 
   // ─── 1. Backend health check ───────────────────────────────────────────
   test('1. GET /actuator/health → status UP', async () => {
