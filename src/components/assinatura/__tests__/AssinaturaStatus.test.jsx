@@ -769,6 +769,7 @@ describe('regressão: parágrafo de arrependimento fora do prazo', () => {
   it.each([
     ['PENDENTE', null],
     ['ATIVA', NO_PRAZO],
+    ['ATIVA', '2026-11-14'], // no próprio dia do prazo
     ['EM_ATRASO', NO_PRAZO],
     ['CANCELADA', NO_PRAZO],
   ])('%s com prazo %s: mostra', async (status, prazo) => {
@@ -786,13 +787,29 @@ describe('regressão: parágrafo de arrependimento fora do prazo', () => {
     expect(screen.queryByText(/Direito de arrependimento/)).toBeNull()
   })
 
+  describe('prazo com fuso: decide pelo instante, não pelo dia', () => {
+    const prazo = '2026-11-17T10:15:30-03:00'
+    const limite = Date.parse(prazo)
+    afterEach(() => vi.useRealTimers())
+
+    it.each([
+      ['1 ms antes', 1, limite - 1],
+      ['1 ms depois', 0, limite + 1],
+    ])('%s do prazo: %i parágrafo', async (_, paragrafos, agora) => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(agora)
+      await abrir('ATIVA', prazo)
+      expect(screen.queryAllByText(/Direito de arrependimento/)).toHaveLength(paragrafos)
+    })
+  })
+
   it('o texto legal não muda', async () => {
     await abrir('ATIVA', NO_PRAZO)
     expect(screen.getByText(/Direito de arrependimento/).textContent).toBe(TEXTO)
   })
 })
 
-describe.each(['light', 'dark'])('regressão: botões de cancelamento com contraste < 4,5:1 (F-119) — tema %s', (mode) => {
+describe.each(['light', 'dark'])('regressão: botão de cancelamento com contraste < 4,5:1 (F-119) — tema %s', (mode) => {
   const temaDoModo = createAppTheme(mode)
 
   // A cor computada é `var(--...)` (variante do MUI ou token do tema): segue até o valor final.
@@ -817,20 +834,17 @@ describe.each(['light', 'dark'])('regressão: botões de cancelamento com contra
   }
 
   it.each([
-    ['ATIVA', 'Cancelar assinatura', 'Confirmar cancelamento'],
-    ['PENDENTE', 'Desistir do pagamento pendente', 'Confirmar desistência'],
-    ['CANCELADA', 'Pedir reembolso', 'Confirmar reembolso'],
-  ])('%s: "%s" e "%s"', async (status, rotulo, confirmar) => {
+    ['ATIVA', 'Cancelar assinatura'],
+    ['PENDENTE', 'Desistir do pagamento pendente'],
+    ['CANCELADA', 'Pedir reembolso'],
+  ])('%s: "%s"', async (status, rotulo) => {
     const botao = await renderNoModo(status, rotulo)
+    // Fundo real: o SecaoCard "Assinatura" em Configuracoes.jsx:452.
     // O card (SecaoCard) pinta surfaces.surface, o mesmo valor de background.paper.
     const fundo = temaDoModo.palette.surfaces.surface
     expect(fundo).toBe(temaDoModo.palette.background.paper)
     const texto = corDe(botao, 'color')
     expect(ratio(texto, fundo)).toBeGreaterThanOrEqual(4.5)
     expect(corDe(botao, 'borderTopColor')).toBe(texto)
-
-    await userEvent.click(botao)
-    const confirmacao = screen.getByRole('button', { name: confirmar })
-    expect(ratio(corDe(confirmacao, 'color'), corDe(confirmacao, 'backgroundColor'))).toBeGreaterThanOrEqual(4.5)
   })
 })

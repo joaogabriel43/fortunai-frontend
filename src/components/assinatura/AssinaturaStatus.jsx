@@ -145,6 +145,8 @@ export default function AssinaturaStatus({ onSuccess }) {
   const mensal = ciclo === CICLOS.MENSAL
   // T-105: PENDENTE aceita o POST /cancelar, mas `cancelavel` continua false; decide pelo status.
   const pendente = status === STATUS.PENDENTE
+  const mostraArrependimento = pendente
+    || (status !== STATUS.REEMBOLSADA && status !== STATUS.EXPIRADA && dentroDoPrazo(reembolsoDisponivelAte))
   // F-107: CANCELADA dentro da janela ainda aceita o reembolso (mesmo POST, contrato 2.1).
   // Segue o campo, não o status: a PENDENTE cancelada vem com `reembolsoDisponivelAte` nulo.
   const cancelada = status === STATUS.CANCELADA
@@ -228,7 +230,7 @@ export default function AssinaturaStatus({ onSuccess }) {
         </Alert>
       )}
 
-      {(pendente || (status !== STATUS.REEMBOLSADA && status !== STATUS.EXPIRADA && dentroDoPrazo(reembolsoDisponivelAte))) && (
+      {mostraArrependimento && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: '16px', maxWidth: 620 }}>
           Direito de arrependimento: em até 7 dias da contratação você pode cancelar e receber
           o valor de volta (Código de Defesa do Consumidor, art. 49). Nesse caso o acesso
@@ -247,7 +249,6 @@ export default function AssinaturaStatus({ onSuccess }) {
             // error.main reprova 4,5:1 no tema claro (F-119).
             color: 'statusText.negative',
             borderColor: 'statusText.negative',
-            '&:hover': { borderColor: 'statusText.negative' },
           }}
         >
           {pendente ? 'Desistir do pagamento pendente' : cancelada ? 'Pedir reembolso' : 'Cancelar assinatura'}
@@ -294,12 +295,7 @@ export default function AssinaturaStatus({ onSuccess }) {
             onClick={confirmarCancelamento}
             disabled={cancelando || (cancelada && !podeReembolsar)}
             startIcon={cancelando ? <CircularProgress size={16} color="inherit" /> : null}
-            sx={{
-              textTransform: 'none',
-              bgcolor: 'statusText.negative',
-              color: 'background.paper',
-              '&:hover': { bgcolor: 'statusText.negative' },
-            }}
+            sx={{ textTransform: 'none' }}
           >
             {pendente ? 'Confirmar desistência' : cancelada ? 'Confirmar reembolso' : 'Confirmar cancelamento'}
           </Button>
