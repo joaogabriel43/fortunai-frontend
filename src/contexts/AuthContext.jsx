@@ -89,6 +89,8 @@ export function AuthProvider({ children }) {
                     }
                 })
                 .catch(() => {
+                    // F-115: recarregando, o authToken no storage é o da outra aba: não apaga.
+                    if (recarregandoRef.current) return;
                     localStorage.removeItem('authToken');
                     setUser(null);
                     setToken(null);

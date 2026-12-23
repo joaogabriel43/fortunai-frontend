@@ -429,6 +429,52 @@ describe('regressão: token de outro usuário adotado em silêncio', () => {
     expect(screen.getByTestId('loading').textContent).toBe('true')
   })
 
+  it('/auth/me volta com outro sub no storage e SEM evento storage: só o /auth/me detecta, recarrega e segura o loading', async () => {
+    let responderMe
+    api.get.mockReturnValueOnce(new Promise((resolve) => { responderMe = resolve }))
+    localStorage.setItem('authToken', jwtDe('a@test.com'))
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <ConsumidorUsuario />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+
+    // Grava direto, sem evento: o listener de storage não vê nada.
+    localStorage.setItem('authToken', jwtDe('b@test.com'))
+    await act(async () => {
+      responderMe({ data: { email: 'a@test.com', questionarioRespondido: true } })
+    })
+
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('loading').textContent).toBe('true')
+  })
+
+  it('/auth/me falha depois de recarregar: não apaga o token que a outra aba acabou de gravar', async () => {
+    let falharMe
+    api.get.mockReturnValueOnce(new Promise((_, reject) => { falharMe = reject }))
+    localStorage.setItem('authToken', jwtDe('a@test.com'))
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <ConsumidorUsuario />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+
+    const tokenDeB = jwtDe('b@test.com')
+    await outraAbaGrava(tokenDeB)
+    expect(reload).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      falharMe(new Error('rede'))
+    })
+
+    expect(localStorage.getItem('authToken')).toBe(tokenDeB)
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('loading').textContent).toBe('true')
+  })
+
   it('evento storage com token do mesmo sub (refresh em outra aba): não recarrega e segue autenticado', async () => {
     await renderizarComUsuarioA()
 
