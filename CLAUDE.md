@@ -110,7 +110,8 @@ Todo componente sob `pages/Orcamento.jsx` que exibe dado mensal consome `useMesO
 
 ### [2026-09-13] Padrão: `isAuthenticated` considera a expiração do JWT (L-5)
 **O que é**: o `AuthContext` lê o `exp` do payload do access token (base64url → base64 → `atob`) para decidir se a sessão local ainda faz sentido. Token ilegível ou sem `exp` numérico conta como expirado (fail-closed). Access token vencido **com** refresh token no `localStorage` continua sendo sessão válida — o interceptor do `api.js` renova no primeiro 401 (ADR-029). Vencido **e** sem refresh: o token é descartado no carregamento, sem gastar uma ida ao `/auth/me`.
-**Limite**: essa leitura não verifica assinatura (papel do backend) e só roda em render. Um token que vence com a tela parada não desloga até a próxima renderização — registrado como backlog no CLAUDE.md do backend.
+**Expiração com a tela parada (F-110, PR #48)**: um timer agendado para o `exp` do access token (em fatias de até 2^31−1 ms, o teto do `setTimeout`) desloga sem depender de nova renderização, e o storage é relido em `visibilitychange` e `focus`. Com refresh token no `localStorage` o timer não desloga nem renova antes da hora: a renovação continua no primeiro 401 (ADR-029).
+**Limite**: essa leitura não verifica assinatura (papel do backend).
 **Onde**: [AuthContext.jsx](src/contexts/AuthContext.jsx) (`272f8c1`).
 
 ### [2026-09-13] Padrão: `X-Frame-Options: DENY` como fallback de `frame-ancestors` (M-5, M-6)
@@ -199,9 +200,10 @@ Todo componente sob `pages/Orcamento.jsx` que exibe dado mensal consome `useMesO
 **Por que**: o Vitest colore a saída com códigos ANSI, que ficam entre as palavras da linha de resumo — o texto visível não é o texto que o filtro recebe.
 **Como prevenir**: remover as cores antes de filtrar, com `sed 's/\x1b\[[0-9;]*m//g'`, e só depois procurar a linha `Test Files` / `Tests`.
 
-### [2026-09-13] Erro: `AuthContext.jsx` usa CRLF
-**O que aconteceu**: uma edição por script que normalizava para LF e regravava sem restaurar o CRLF faria o diff marcar o arquivo inteiro como alterado.
-**Como prevenir**: antes de editar por script, conferir o terminador (`file <arquivo>`); se for CRLF, regravar com CRLF e validar com `git diff --stat` que só as linhas pretendidas mudaram.
+### [2026-09-13, revisto em 2026-12-22] Terminador de linha: o repositório guarda LF, a cópia local pode estar em CRLF
+**O que é**: no repositório o `AuthContext.jsx` (e os demais arquivos de texto) é LF; a cópia de trabalho no Windows aparece em CRLF por causa do `* text=auto` com `core.autocrlf`. A nota antiga ("`AuthContext.jsx` usa CRLF") olhava só a cópia local.
+**Como prevenir**: conferir o terminador no índice com `git ls-files --eol <arquivo>` (deve mostrar `i/lf`), não no arquivo da pasta. Não usar `git cat-file -p … | grep -c $'\r'`: no Git Bash essa checagem deu falso positivo no próprio CLAUDE.md (contou as 299 linhas de um blob sem nenhum CR). Depois de editar por script, validar com `git diff --stat` que só as linhas pretendidas mudaram.
+**Armadilha**: o `sed -i` do Git Bash regrava um arquivo CRLF como LF. Para edição por script, usar um `.py` que lê e grava com `newline=''`, ou a ferramenta Edit.
 
 ### [2026-09-18] Erro: guard de "sem script inline" reprova o JSON-LD
 **O que aconteceu**: o `cspConfig.test.js` reprova qualquer `<script>` sem `src`, e o JSON-LD exigido para SEO é justamente um script inline.
@@ -294,3 +296,4 @@ O apex `pondero.com.br` responde 308 para `www`. Canonical, `og:*`, JSON-LD, sit
 - 2026-11-06: rodada branding/privacidade (PRs #18–#21) — registrados em "Padrões do Projeto" os ícones gerados por `scripts/generate-icons.js` e a feature flag de `features.js` (como testar com `vi.resetModules` + `vi.doMock`), e em "Erros Conhecidos" o arquivo estático que não lê a flag (`llms.txt`) e a política de privacidade com infraestrutura desatualizada.
 - 2026-11-14: cobrança Premium (ADR-073 Fase C, PR #25, contrato do fortunai#66) — registrados em "Padrões do Projeto" os prints de PR via harness local + branch órfã `pr-assets/<tema>` e a chave dupla (constante + `/api/features`) dos pagamentos; em "Erros Conhecidos" o polling com fake timers (um `act` por intervalo, `tentativas` nas dependências); em "Configurações do Ambiente" a suíte completa com `--maxWorkers=1 --pool=forks` sem mexer em código durante a execução.
 - 2026-12-13: F-108 (PR #42) — registrado em "Erros Conhecidos" o arquivo de tela que falta depois de um deploy (rewrite do SPA sem `/assets/`, sem `immutable` em caminho que pode dar 404, guarda de recarregamento por horário com janela).
+- 2026-12-22: nota L-5 atualizada com o timer de expiração do F-110 (PR #48); nota do CRLF corrigida (o repositório guarda LF, só a cópia local fica em CRLF) e aviso do `sed -i` do Git Bash.
