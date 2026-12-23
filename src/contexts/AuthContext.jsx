@@ -9,15 +9,22 @@ export const AuthContext = createContext(null);
 // L-5 (auditoria 2026-09-12): lê o `exp` do payload do JWT (base64url) só para decidir se a sessão
 // local ainda faz sentido — NÃO verifica assinatura (isso é papel do backend). Token ilegível ou
 // sem `exp` conta como expirado (fail-closed).
-const tokenExpirado = (jwt) => {
+// Devolve o `exp` em milissegundos, ou NaN se o token for ilegível ou não tiver `exp` numérico.
+const expiracaoMs = (jwt) => {
     try {
         const payload = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
         const { exp } = JSON.parse(atob(payload));
-        return typeof exp !== 'number' || exp * 1000 <= Date.now();
+        return typeof exp === 'number' ? exp * 1000 : NaN;
     } catch (_) {
-        return true;
+        return NaN;
     }
 };
+
+// NaN > x é false: token ilegível conta como expirado.
+const tokenExpirado = (jwt) => !(expiracaoMs(jwt) > Date.now());
+
+// Maior atraso que o setTimeout aceita (~24,8 dias); acima disso ele dispara na hora.
+const MAX_ATRASO_TIMER_MS = 2 ** 31 - 1;
 
 // Access token vencido continua sendo sessão válida enquanto houver refresh token: o interceptor
 // do api.js renova no primeiro 401 (ADR-029). Sem refresh, não há como a sessão se recuperar.
@@ -121,6 +128,52 @@ export function AuthProvider({ children }) {
         await authLogout();
         navigate('/login');
     }, [navigate, encerrarSessaoLocal]);
+
+    // F-110 (L-5): o `isAuthenticated` só é recalculado em render, então um token que vence com a
+    // tela parada não deslogava. Um timer no `exp` do token atual reavalia a sessão com o storage
+    // daquele momento. Com refresh token NÃO renova por conta própria: renovar sozinho manteria
+    // uma sessão ociosa viva para sempre; a próxima requisição passa pelo interceptor (ADR-029).
+    useEffect(() => {
+        if (!token) return undefined;
+        let timer;
+        let encerrado = false;
+
+        const reavaliar = () => {
+            if (encerrado) return;
+            const atual = getStoredToken();
+            if (atual && atual !== token) {
+                // O interceptor rotacionou o token: o estado acompanha e o timer é refeito no novo `exp`.
+                setToken(atual);
+                return;
+            }
+            if (!sessaoValida(atual)) {
+                encerrado = true;
+                clearTimeout(timer);
+                logout();
+            }
+        };
+
+        // Encadeia em fatias de no máximo MAX_ATRASO_TIMER_MS; NaN (token ilegível) reavalia na hora.
+        const agendar = () => {
+            const restante = expiracaoMs(token) - Date.now();
+            timer = restante > MAX_ATRASO_TIMER_MS
+                ? setTimeout(agendar, MAX_ATRASO_TIMER_MS)
+                : setTimeout(reavaliar, Math.max(restante, 0) || 0);
+        };
+
+        // Aba em segundo plano ou PC suspenso atrasam o timer: ao voltar, reavalia na hora.
+        const aoVoltar = () => {
+            if (document.visibilityState === 'visible') reavaliar();
+        };
+
+        agendar();
+        document.addEventListener('visibilitychange', aoVoltar);
+        return () => {
+            encerrado = true;
+            clearTimeout(timer);
+            document.removeEventListener('visibilitychange', aoVoltar);
+        };
+    }, [token, logout]);
 
     const updateUser = useCallback((partial) => {
         if (partial && typeof partial === 'object' && !Array.isArray(partial)) {
