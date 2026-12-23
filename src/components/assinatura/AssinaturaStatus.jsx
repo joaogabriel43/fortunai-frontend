@@ -14,7 +14,7 @@ const ROTULO_STATUS = {
   [STATUS.ATIVA]: { texto: 'Ativa', cor: 'success' },
   [STATUS.EM_ATRASO]: { texto: 'Pagamento em atraso', cor: 'warning' },
   [STATUS.CANCELADA]: { texto: 'Cancelada', cor: 'default' },
-  [STATUS.EXPIRADA]: { texto: 'Expirada', cor: 'default' },
+  [STATUS.EXPIRADA]: { texto: 'Expirada', cor: 'error' },
   [STATUS.REEMBOLSADA]: { texto: 'Reembolsada', cor: 'default' },
 }
 
@@ -121,6 +121,10 @@ export default function AssinaturaStatus({ onSuccess }) {
   // F-107: CANCELADA dentro da janela ainda aceita o reembolso (mesmo POST, contrato 2.1).
   // Segue o campo, não o status: a PENDENTE cancelada vem com `reembolsoDisponivelAte` nulo.
   const cancelada = status === STATUS.CANCELADA
+  // F-114: CANCELADA ainda com acesso (cancelamento agendado) ou com estorno pendente é alerta;
+  // sem acesso fica neutra.
+  const corStatus = cancelada && (assinatura.reembolsoEmProcessamento || dentroDoPrazo(acessoAte))
+    ? 'warning' : rotulo.cor
 
   const abrirDialog = () => {
     setReembolso(cancelada)
@@ -176,7 +180,7 @@ export default function AssinaturaStatus({ onSuccess }) {
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', mb: '8px' }}>
         <Typography sx={{ fontWeight: 700 }}>Premium {mensal ? 'mensal' : 'anual'}</Typography>
-        <Chip size="small" label={rotulo.texto} color={rotulo.cor} variant="outlined" />
+        <Chip size="small" label={rotulo.texto} color={corStatus} variant="outlined" />
       </Box>
 
       <Box sx={(t) => ({ borderTop: `1px solid ${t.palette.lines.subtle}`, mt: '8px' })}>
