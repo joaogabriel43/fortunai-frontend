@@ -91,6 +91,12 @@ export function AuthProvider({ children }) {
                 .catch(() => {
                     // F-115: recarregando, o authToken no storage é o da outra aba: não apaga.
                     if (recarregandoRef.current) return;
+                    // F-115: a outra aba pode ter gravado outra conta antes de o evento storage chegar.
+                    const atual = getStoredToken();
+                    if (atual && deOutroUsuario(atual, existingToken)) {
+                        recarregar();
+                        return;
+                    }
                     localStorage.removeItem('authToken');
                     setUser(null);
                     setToken(null);

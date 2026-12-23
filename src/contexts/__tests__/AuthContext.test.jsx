@@ -429,7 +429,7 @@ describe('regressão: token de outro usuário adotado em silêncio', () => {
     expect(screen.getByTestId('loading').textContent).toBe('true')
   })
 
-  it('/auth/me volta com outro sub no storage e SEM evento storage: só o /auth/me detecta, recarrega e segura o loading', async () => {
+  it('/auth/me volta com outro sub no storage e o evento storage só chega depois: o /auth/me detecta, recarrega uma vez e segura o loading', async () => {
     let responderMe
     api.get.mockReturnValueOnce(new Promise((resolve) => { responderMe = resolve }))
     localStorage.setItem('authToken', jwtDe('a@test.com'))
@@ -441,14 +441,23 @@ describe('regressão: token de outro usuário adotado em silêncio', () => {
       </MemoryRouter>,
     )
 
-    // Grava direto, sem evento: o listener de storage não vê nada.
-    localStorage.setItem('authToken', jwtDe('b@test.com'))
+    // Grava direto, sem evento: o listener de storage ainda não vê nada.
+    const tokenDeB = jwtDe('b@test.com')
+    localStorage.setItem('authToken', tokenDeB)
     await act(async () => {
       responderMe({ data: { email: 'a@test.com', questionarioRespondido: true } })
     })
 
     expect(reload).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('loading').textContent).toBe('true')
+
+    // O evento storage chega atrasado: não recarrega de novo.
+    await act(async () => {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'authToken', newValue: tokenDeB, storageArea: localStorage }),
+      )
+    })
+    expect(reload).toHaveBeenCalledTimes(1)
   })
 
   it('/auth/me falha depois de recarregar: não apaga o token que a outra aba acabou de gravar', async () => {
@@ -468,6 +477,35 @@ describe('regressão: token de outro usuário adotado em silêncio', () => {
     expect(reload).toHaveBeenCalledTimes(1)
     await act(async () => {
       falharMe(new Error('rede'))
+    })
+
+    expect(localStorage.getItem('authToken')).toBe(tokenDeB)
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('loading').textContent).toBe('true')
+  })
+
+  it('/auth/me falha ANTES do evento storage com outro sub: não apaga o token de B e recarrega uma vez', async () => {
+    let falharMe
+    api.get.mockReturnValueOnce(new Promise((_, reject) => { falharMe = reject }))
+    localStorage.setItem('authToken', jwtDe('a@test.com'))
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <ConsumidorUsuario />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+
+    // A outra aba grava B, mas o evento storage só chega depois da falha do /auth/me.
+    const tokenDeB = jwtDe('b@test.com')
+    localStorage.setItem('authToken', tokenDeB)
+    await act(async () => {
+      falharMe(new Error('rede'))
+    })
+    await act(async () => {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'authToken', newValue: tokenDeB, storageArea: localStorage }),
+      )
     })
 
     expect(localStorage.getItem('authToken')).toBe(tokenDeB)
