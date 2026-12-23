@@ -229,6 +229,19 @@ Todo componente sob `pages/Orcamento.jsx` que exibe dado mensal consome `useMesO
 **Como prevenir**: (1) o rewrite do SPA exclui `/assets/` (`/((?!assets/).*)`), e `/^\/assets\//` fica no `navigateFallbackDenylist` do service worker; (2) os headers do `vercel.json` também valem para o 404, então nunca pôr `immutable` num caminho que pode dar 404; (3) todo `lazy` passa por `lazyComRetry` ([lazyComRetry.js](src/utils/lazyComRetry.js)), que recarrega a página uma vez; a guarda contra loop é um horário no `sessionStorage` com janela contada a partir do recarregamento (60 s, para cobrir carga lenta), nunca um flag apagado no sucesso.
 **Travado por**: `lazyComRetry.test.jsx` (conta os `import(` do `App.jsx` contra os `lazyComRetry(() => import(`), `deployCache.test.js` e `navigateFallbackDenylist.test.js`.
 
+### [2026-12-23] Erro: token de outro usuário no storage (F-115, PR #54)
+**O que aconteceu**: com duas abas abertas, o login de outra conta numa delas gravava o token de B no `localStorage`; a outra aba seguia com o usuário A em memória e, se o `/auth/me` falhasse, o `.catch` apagava o token que a outra aba acabara de gravar.
+**Como prevenir**: (1) token com outro `sub` = recarregar a página, nunca adotar; todos os caminhos (evento `storage`, `focus`, volta tardia do `/auth/me`) passam por uma guarda única num `useRef` (`reload()` não descarrega na hora, e dois caminhos recarregariam duas vezes). (2) O `.catch` relê o storage antes de apagar: se o token é de outro `sub`, recarrega e sai sem apagar. (3) Testar também o caminho **normal** do `.catch` (falha de rede com o token desta aba): apaga o token e não recarrega. Sem esse teste, um mutante que recarrega em toda falha põe o app em loop offline.
+**Onde**: [AuthContext.jsx](src/contexts/AuthContext.jsx), travado por `AuthContext.test.jsx`.
+
+### [2026-12-23] Erro: mock de chunk com getter não exercita o `lazyComRetry` (F-113, PR #55)
+**O que aconteceu**: o primeiro teste do ErrorBoundary por rota simulava o chunk que falta com um getter que lançava. O `import()` não rejeitava, o `lazyComRetry` nunca rodava e o teste passava sem provar nada.
+**Como prevenir**: simular a falha de chunk com um `import()` que **rejeita**, com a guarda do `sessionStorage` gravada pelo teste; conferir que apagar a linha da guarda faz o teste falhar. O `Layout` renderiza dois menus laterais (mobile e desktop), então a busca pelo item do menu usa `getAllBy...().at(0)`.
+
+### [2026-12-23] Erro: limpeza de worktrees que só olhou `.claude/worktrees`
+**O que aconteceu**: o script de limpeza do disco listou só `.claude/worktrees` e deixou 17 worktrees de fora (em `finassistant-frontend-worktrees` e em outras pastas). Um worktree antigo removido deixou para trás uma pasta com só a junção `node_modules`, e o `git worktree remove` acusou "Directory not empty".
+**Como prevenir**: o inventário começa por `git worktree list --porcelain`, nunca por uma pasta. Antes de remover, arquivar o que não foi mergeado numa branch `wip/<nome>` com push conferido (`ls-remote` igual ao `HEAD`). Sobra de junção sai com `[System.IO.Directory]::Delete(caminho)` (não recursivo), nunca `rm -rf` em junção.
+
 ## Configurações do Ambiente
 
 ### [2026-11-14] Suíte completa: `--maxWorkers=1 --pool=forks`, sem mexer em nada durante a execução
@@ -296,4 +309,5 @@ O apex `pondero.com.br` responde 308 para `www`. Canonical, `og:*`, JSON-LD, sit
 - 2026-11-06: rodada branding/privacidade (PRs #18–#21) — registrados em "Padrões do Projeto" os ícones gerados por `scripts/generate-icons.js` e a feature flag de `features.js` (como testar com `vi.resetModules` + `vi.doMock`), e em "Erros Conhecidos" o arquivo estático que não lê a flag (`llms.txt`) e a política de privacidade com infraestrutura desatualizada.
 - 2026-11-14: cobrança Premium (ADR-073 Fase C, PR #25, contrato do fortunai#66) — registrados em "Padrões do Projeto" os prints de PR via harness local + branch órfã `pr-assets/<tema>` e a chave dupla (constante + `/api/features`) dos pagamentos; em "Erros Conhecidos" o polling com fake timers (um `act` por intervalo, `tentativas` nas dependências); em "Configurações do Ambiente" a suíte completa com `--maxWorkers=1 --pool=forks` sem mexer em código durante a execução.
 - 2026-12-13: F-108 (PR #42) — registrado em "Erros Conhecidos" o arquivo de tela que falta depois de um deploy (rewrite do SPA sem `/assets/`, sem `immutable` em caminho que pode dar 404, guarda de recarregamento por horário com janela).
+- 2026-12-23: registrados em "Erros Conhecidos" o token de outro usuário no storage (F-115: guarda única de reload, `.catch` que não apaga o token da outra aba, teste do caminho normal), o mock de chunk com getter que não exercita o `lazyComRetry` (F-113) e a limpeza de worktrees que tem de partir de `git worktree list --porcelain`.
 - 2026-12-22: nota L-5 atualizada com o timer de expiração do F-110 (PR #48); nota do CRLF corrigida (o repositório guarda LF, só a cópia local fica em CRLF) e aviso do `sed -i` do Git Bash.
