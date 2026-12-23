@@ -505,7 +505,7 @@ describe('regressão: cor do status da assinatura', () => {
     ['EM_ATRASO', {}, 'Pagamento em atraso', 'Warning'],
     ['CANCELADA com acesso vigente (agendado)', { status: 'CANCELADA' }, 'Cancelada — acesso até 10/12', 'Warning'],
     ['CANCELADA no último dia de acesso', { status: 'CANCELADA', acessoAte: '2026-11-14' }, 'Cancelada — acesso até 14/11', 'Warning'],
-    ['CANCELADA com instante futuro com offset', { status: 'CANCELADA', acessoAte: '2099-01-01T10:00:00-03:00' }, 'Cancelada — acesso até 01/01', 'Warning'],
+    ['CANCELADA com instante futuro com offset', { status: 'CANCELADA', acessoAte: '2099-01-01T10:00:00-03:00' }, 'Cancelada — acesso até 01/01/2099', 'Warning'],
     ['CANCELADA com acesso vencido', { status: 'CANCELADA', acessoAte: '2026-11-01' }, 'Cancelada', 'Default'],
     ['CANCELADA com instante vencido', { status: 'CANCELADA', acessoAte: '2020-01-01T10:00:00-03:00' }, 'Cancelada', 'Default'],
     ['CANCELADA sem acesso (desistência)', { status: 'CANCELADA', acessoAte: null }, 'Cancelada', 'Default'],
@@ -556,9 +556,9 @@ describe('regressão: rótulos de cancelamento (F-116)', () => {
     // hojeLocal mockado em 14/11; `mensalAtiva.acessoAte` é 10/12.
     ['acesso vigente', {}, 'Cancelada — acesso até 10/12', 'Warning'],
     ['último dia de acesso', { acessoAte: '2026-11-14' }, 'Cancelada — acesso até 14/11', 'Warning'],
-    ['dia e mês com dois dígitos', { acessoAte: '2027-01-05' }, 'Cancelada — acesso até 05/01', 'Warning'],
+    ['dia e mês com dois dígitos', { acessoAte: '2027-01-05' }, 'Cancelada — acesso até 05/01/2027', 'Warning'],
     // 02:30 UTC de 05/01 = 23:30 de 04/01 em Brasília.
-    ['instante com offset mostra o dia de Brasília', { acessoAte: '2099-01-05T02:30:00Z' }, 'Cancelada — acesso até 04/01', 'Warning'],
+    ['instante com offset mostra o dia de Brasília', { acessoAte: '2099-01-05T02:30:00Z' }, 'Cancelada — acesso até 04/01/2099', 'Warning'],
     ['reembolso em andamento sem acesso', { acessoAte: vencido, reembolsoEmProcessamento: true }, 'Cancelada — reembolso em andamento', 'Warning'],
     ['reembolso em andamento vence o acesso vigente', { reembolsoEmProcessamento: true }, 'Cancelada — reembolso em andamento', 'Warning'],
     ['reembolso em andamento vence a inadimplência', { acessoAte: vencido, reembolsoEmProcessamento: true, motivoCancelamento: 'INADIMPLENCIA' }, 'Cancelada — reembolso em andamento', 'Warning'],
@@ -589,5 +589,24 @@ describe('regressão: rótulos de cancelamento (F-116)', () => {
     expect(await screen.findByText('Cancelada — acesso até 10/12')).toBeInTheDocument()
     expect(screen.getByText('Acesso até')).toBeInTheDocument()
     expect(screen.getAllByText('10 de dezembro de 2026')).toHaveLength(1)
+  })
+})
+
+describe('regressão: ano no selo de cancelada', () => {
+  // hojeLocal mockado em 14/11/2026.
+  const cancelada = (acessoAte) => ({ ...mensalAtiva, status: 'CANCELADA', cancelavel: false, proximaCobrancaEm: null, acessoAte })
+
+  it('acesso em ano posterior mostra o ano', async () => {
+    assinaturaService.status.mockResolvedValue(cancelada('2027-03-15'))
+    renderStatus()
+    expect(await screen.findByText('Cancelada — acesso até 15/03/2027')).toBeInTheDocument()
+  })
+
+  it('acesso no ano corrente mostra só dia e mês', async () => {
+    assinaturaService.status.mockResolvedValue(cancelada('2026-12-10'))
+    renderStatus()
+    const chip = await screen.findByText('Cancelada — acesso até 10/12')
+    expect(chip.textContent).toBe('Cancelada — acesso até 10/12')
+    expect(screen.queryByText(/acesso até 10[/]12[/]/)).not.toBeInTheDocument()
   })
 })
