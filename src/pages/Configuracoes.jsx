@@ -9,7 +9,6 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import { useAuth } from '../contexts/AuthContext'
 import { configuracaoService } from '../services/configuracaoService'
 import ExclusaoContaModal from '../components/ExclusaoContaModal'
-import { useNavigate } from 'react-router-dom'
 import {
   extrairMensagemErroApi, mensagemErroSenhaAtual, mensagemMuitasTentativas,
 } from '../utils/apiErrorUtils'
@@ -106,7 +105,6 @@ function TabPanel({ children, value, index }) {
 
 function TabPerfil({ onSuccess }) {
   const { user, updateUser, logout } = useAuth()
-  const navigate = useNavigate()
   const [nome, setNome] = useState(user?.nome || '')
   const [email, setEmail] = useState(user?.email || '')
   // F-126: a senha atual fica só neste estado local e é limpa a cada resposta.
@@ -119,6 +117,12 @@ function TabPerfil({ onSuccess }) {
   // Comparação exata (sem lowercase): mudar só maiúsculas também pede a senha.
   const emailMudou = email.trim() !== (user?.email || '')
 
+  // Voltou ao e-mail original: o campo de senha some, e o que foi digitado some junto.
+  const handleEmail = (valor) => {
+    setEmail(valor)
+    if (valor.trim() === (user?.email || '')) setSenhaAtual('')
+  }
+
   const handleSalvar = async () => {
     setError('')
     setErroSenha('')
@@ -130,12 +134,12 @@ function TabPerfil({ onSuccess }) {
         await configuracaoService.atualizarPerfil(nome.trim(), email.trim(), senhaAtual)
         setSenhaAtual('')
         // O backend derruba as sessões ao trocar o e-mail: sair e avisar no login.
-        // O aviso vai pelo state da navegação, nunca pela URL.
-        await logout()
-        navigate('/login', { replace: true, state: { emailAlterado: true } })
+        // O aviso vai pelo state da navegação (feita pelo logout), nunca pela URL.
+        await logout({ state: { emailAlterado: true } })
         return
       }
       await configuracaoService.atualizarPerfil(nome.trim(), email.trim())
+      setSenhaAtual('')
       await updateUser()
       onSuccess('Perfil atualizado com sucesso')
     } catch (err) {
@@ -147,7 +151,7 @@ function TabPerfil({ onSuccess }) {
         setError('Este e-mail já está cadastrado.')
       } else {
         const fallback = 'Não foi possível salvar o perfil. Tente novamente.'
-        setError(mensagemErroSenhaAtual(err) || (status === 400 ? extrairMensagemErroApi(err, fallback) : fallback))
+        setError((emailMudou && mensagemErroSenhaAtual(err)) || (status === 400 ? extrairMensagemErroApi(err, fallback) : fallback))
       }
     } finally {
       setLoading(false)
@@ -275,7 +279,7 @@ function TabPerfil({ onSuccess }) {
         <Stack sx={{ gap: '16px' }}>
           <CamposGrid>
             <TextField label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} fullWidth />
-            <TextField label="Email" value={email} onChange={(e) => setEmail(e.target.value)} fullWidth type="email" />
+            <TextField label="Email" value={email} onChange={(e) => handleEmail(e.target.value)} fullWidth type="email" />
           </CamposGrid>
 
           {emailMudou && (

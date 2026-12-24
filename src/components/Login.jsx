@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Box, Paper, Typography, TextField, Button, Alert, Link } from '@mui/material';
-import { Link as RouterLink, useLocation } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { logErroSeguro } from '../utils/apiErrorUtils';
 import PasswordField from './PasswordField';
@@ -16,7 +16,13 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   // F-126: depois de trocar o e-mail a sessão cai; o aviso vem pelo state da navegação.
-  const emailAlterado = useLocation().state?.emailAlterado === true;
+  // Guardado ao montar e tirado do histórico em seguida, para não voltar ao recarregar.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [emailAlterado] = useState(() => location.state?.emailAlterado === true);
+  useEffect(() => {
+    if (location.state?.emailAlterado) navigate(location.pathname, { replace: true, state: null });
+  }, [location, navigate]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();

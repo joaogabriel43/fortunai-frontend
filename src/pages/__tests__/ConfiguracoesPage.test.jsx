@@ -374,11 +374,32 @@ describe('regressão: senha atual ao trocar e-mail e excluir conta', () => {
     render(<Configuracoes />)
     preencherESalvar()
 
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(mockAuth.logout).toHaveBeenCalledTimes(1))
     expect(mockService.atualizarPerfil).toHaveBeenCalledWith('Joao Silva', EMAIL_NOVO, 'segredo1')
-    expect(mockAuth.logout).toHaveBeenCalledTimes(1)
-    expect(mockNavigate).toHaveBeenCalledWith('/login', { replace: true, state: { emailAlterado: true } })
+    // A navegacao unica e do AuthContext: a tela so passa o state do aviso ao logout.
+    expect(mockAuth.logout).toHaveBeenCalledWith({ state: { emailAlterado: true } })
+    expect(mockNavigate).toHaveBeenCalledTimes(0)
     expect(mockAuth.updateUser).toHaveBeenCalledTimes(0)
+  })
+
+  it('voltar o e-mail ao original descarta a senha digitada', () => {
+    render(<Configuracoes />)
+    trocarEmail(EMAIL_NOVO)
+    fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'segredo1' } })
+    fireEvent.change(screen.getByDisplayValue(EMAIL_NOVO), { target: { value: 'joao@example.com' } })
+    trocarEmail(EMAIL_NOVO)
+
+    expect(screen.getByLabelText('Senha atual')).toHaveValue('')
+  })
+
+  it('só o nome muda e o backend responde 422: mensagem genérica, não "Senha atual incorreta."', async () => {
+    mockService.atualizarPerfil.mockRejectedValue({ response: { status: 422, data: { message: 'texto do backend' } } })
+    render(<Configuracoes />)
+    fireEvent.change(screen.getByDisplayValue('Joao Silva'), { target: { value: 'Joao Souza' } })
+    salvar()
+
+    expect(await screen.findByText('Não foi possível salvar o perfil. Tente novamente.')).toBeInTheDocument()
+    expect(screen.queryByText('Senha atual incorreta.')).toBeNull()
   })
 
   it('mudar só maiúsculas do e-mail também pede e envia a senha', async () => {
@@ -388,7 +409,7 @@ describe('regressão: senha atual ao trocar e-mail e excluir conta', () => {
     fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'segredo1' } })
     salvar()
 
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(mockAuth.logout).toHaveBeenCalledTimes(1))
     expect(mockService.atualizarPerfil).toHaveBeenCalledWith('Joao Silva', 'Joao@example.com', 'segredo1')
   })
 

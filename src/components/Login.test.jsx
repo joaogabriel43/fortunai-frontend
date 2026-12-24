@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import Login from './Login';
 
 vi.mock('../contexts/AuthContext', () => ({
@@ -62,6 +62,19 @@ describe('regressão: aviso de e-mail alterado no login', () => {
       </MemoryRouter>
     );
 
+    expect(screen.getByText(AVISO)).toBeInTheDocument();
+  });
+
+  it('limpa o state do histórico e mantém o aviso na tela', () => {
+    const Sonda = () => <span data-testid="state">{JSON.stringify(useLocation().state)}</span>;
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/login', state: { emailAlterado: true } }]}>
+        <Login />
+        <Sonda />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByTestId('state').textContent).toBe('null');
     expect(screen.getByText(AVISO)).toBeInTheDocument();
   });
 
