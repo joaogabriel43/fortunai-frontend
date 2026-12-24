@@ -78,7 +78,7 @@ const palettes = {
     // fundo de chip (main a 20% sobre o papel, ~4,6:1) onde o texto aparece.
     posText: '#4B7241',
     negText: '#AC413D',
-    negHover: '#8F3532', // hover do botao vermelho preenchido
+    negHover: '#8F3532', // hover so do botao vermelho contained; no escuro ele clareia de proposito
     warnText: '#885F27',
     infoText: '#476A73',
 

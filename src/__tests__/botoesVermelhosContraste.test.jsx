@@ -41,8 +41,8 @@ describe.each(['light', 'dark'])('regressão: contraste dos botões vermelhos �
   const tema = createAppTheme(mode)
   const { paper, default: canvas } = tema.palette.background
   const erro = tema.palette.error.main
-  // Terceiro fundo real: o card "zona de perigo" de Configuracoes.jsx (error.main a 6% sobre o papel).
-  const fundos = [paper, canvas, mistura(erro, paper, 0.06)]
+  // Terceiro fundo real: o card "zona de perigo" de Configuracoes.jsx (error.main a 6% sobre o canvas da página).
+  const fundos = [paper, canvas, mistura(erro, canvas, 0.06)]
 
   const botao = (variant) => {
     render(
