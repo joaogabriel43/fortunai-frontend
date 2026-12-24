@@ -151,7 +151,9 @@ function TabPerfil({ onSuccess }) {
         setError('Este e-mail já está cadastrado.')
       } else {
         const fallback = 'Não foi possível salvar o perfil. Tente novamente.'
-        setError((emailMudou && mensagemErroSenhaAtual(err)) || (status === 400 ? extrairMensagemErroApi(err, fallback) : fallback))
+        // Sem troca de e-mail não há senha em jogo: só o 422 perde a mensagem própria.
+        const msgSenha = status === 422 && !emailMudou ? null : mensagemErroSenhaAtual(err)
+        setError(msgSenha || (status === 400 ? extrairMensagemErroApi(err, fallback) : fallback))
       }
     } finally {
       setLoading(false)

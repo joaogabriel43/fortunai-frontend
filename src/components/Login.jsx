@@ -16,12 +16,17 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   // F-126: depois de trocar o e-mail a sessão cai; o aviso vem pelo state da navegação.
-  // Guardado ao montar e tirado do histórico em seguida, para não voltar ao recarregar.
+  // Guardado num estado local e tirado do histórico em seguida, para não voltar ao
+  // recarregar. O state pode chegar com o Login já montado (o ProtectedRoute redireciona
+  // sem state antes de o logout navegar), por isso o efeito também liga o aviso.
   const location = useLocation();
   const navigate = useNavigate();
-  const [emailAlterado] = useState(() => location.state?.emailAlterado === true);
+  const [emailAlterado, setEmailAlterado] = useState(location.state?.emailAlterado === true);
   useEffect(() => {
-    if (location.state?.emailAlterado) navigate(location.pathname, { replace: true, state: null });
+    if (location.state?.emailAlterado) {
+      setEmailAlterado(true);
+      navigate({ ...location, state: null }, { replace: true });
+    }
   }, [location, navigate]);
 
   const handleSubmit = async (event) => {

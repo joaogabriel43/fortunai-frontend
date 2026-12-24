@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import Login from './Login';
 
 vi.mock('../contexts/AuthContext', () => ({
@@ -76,6 +76,36 @@ describe('regressão: aviso de e-mail alterado no login', () => {
 
     expect(screen.getByTestId('state').textContent).toBe('null');
     expect(screen.getByText(AVISO)).toBeInTheDocument();
+  });
+
+  // O ProtectedRoute redireciona para /login sem state antes de o logout navegar com
+  // o aviso: o Login já está montado quando o state chega.
+  it('state chega com o Login já montado: mostra o aviso, limpa o state e mantém a query', async () => {
+    const Sonda = () => {
+      const { search, state } = useLocation();
+      return <span data-testid="local">{JSON.stringify([search, state])}</span>;
+    };
+    const Ir = () => {
+      const navigate = useNavigate();
+      return (
+        <button onClick={() => navigate('/login?x=1', { replace: true, state: { emailAlterado: true } })}>
+          ir
+        </button>
+      );
+    };
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <Login />
+        <Sonda />
+        <Ir />
+      </MemoryRouter>
+    );
+    expect(screen.queryByText(AVISO)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'ir' }));
+
+    expect(await screen.findByText(AVISO)).toBeInTheDocument();
+    expect(screen.getByTestId('local').textContent).toBe('["?x=1",null]');
   });
 
   it('não mostra o aviso em um acesso comum ao login', () => {

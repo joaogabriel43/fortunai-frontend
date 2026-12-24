@@ -402,6 +402,16 @@ describe('regressão: senha atual ao trocar e-mail e excluir conta', () => {
     expect(screen.queryByText('Senha atual incorreta.')).toBeNull()
   })
 
+  it('só o nome muda e o backend responde 503: mantém a mensagem de serviço indisponível', async () => {
+    mockService.atualizarPerfil.mockRejectedValue({ response: { status: 503, data: { message: 'texto do backend' } } })
+    render(<Configuracoes />)
+    fireEvent.change(screen.getByDisplayValue('Joao Silva'), { target: { value: 'Joao Souza' } })
+    salvar()
+
+    expect(await screen.findByText('Serviço indisponível no momento. Tente novamente em instantes.')).toBeInTheDocument()
+    expect(screen.queryByText('Não foi possível salvar o perfil. Tente novamente.')).toBeNull()
+  })
+
   it('mudar só maiúsculas do e-mail também pede e envia a senha', async () => {
     mockService.atualizarPerfil.mockResolvedValue({})
     render(<Configuracoes />)
