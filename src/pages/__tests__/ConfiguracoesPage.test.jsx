@@ -402,6 +402,18 @@ describe('regressão: senha atual ao trocar e-mail e excluir conta', () => {
     expect(screen.queryByText('Senha atual incorreta.')).toBeNull()
   })
 
+  it('só o nome muda e o backend responde 429: mantém a mensagem de muitas tentativas', async () => {
+    mockService.atualizarPerfil.mockRejectedValue({
+      response: { status: 429, headers: { 'retry-after': '120' }, data: { message: 'texto do backend' } },
+    })
+    render(<Configuracoes />)
+    fireEvent.change(screen.getByDisplayValue('Joao Silva'), { target: { value: 'Joao Souza' } })
+    salvar()
+
+    expect(await screen.findByText('Muitas tentativas. Tente novamente em 2 minutos.')).toBeInTheDocument()
+    expect(screen.queryByText('Não foi possível salvar o perfil. Tente novamente.')).toBeNull()
+  })
+
   it('só o nome muda e o backend responde 503: mantém a mensagem de serviço indisponível', async () => {
     mockService.atualizarPerfil.mockRejectedValue({ response: { status: 503, data: { message: 'texto do backend' } } })
     render(<Configuracoes />)

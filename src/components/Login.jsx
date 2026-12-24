@@ -23,9 +23,13 @@ const Login = () => {
   const navigate = useNavigate();
   const [emailAlterado, setEmailAlterado] = useState(location.state?.emailAlterado === true);
   useEffect(() => {
-    if (location.state?.emailAlterado) {
+    if (location.state?.emailAlterado === true) {
       setEmailAlterado(true);
-      navigate({ ...location, state: null }, { replace: true });
+      // Sem espalhar o location: o `key` antigo iria junto.
+      navigate(
+        { pathname: location.pathname, search: location.search, hash: location.hash },
+        { replace: true, state: null }
+      );
     }
   }, [location, navigate]);
 

@@ -80,15 +80,15 @@ describe('regressão: aviso de e-mail alterado no login', () => {
 
   // O ProtectedRoute redireciona para /login sem state antes de o logout navegar com
   // o aviso: o Login já está montado quando o state chega.
-  it('state chega com o Login já montado: mostra o aviso, limpa o state e mantém a query', async () => {
+  it('state chega com o Login já montado: mostra o aviso, limpa o state e mantém query e hash', async () => {
     const Sonda = () => {
-      const { search, state } = useLocation();
-      return <span data-testid="local">{JSON.stringify([search, state])}</span>;
+      const { search, hash, state } = useLocation();
+      return <span data-testid="local">{JSON.stringify([search, hash, state])}</span>;
     };
     const Ir = () => {
       const navigate = useNavigate();
       return (
-        <button onClick={() => navigate('/login?x=1', { replace: true, state: { emailAlterado: true } })}>
+        <button onClick={() => navigate('/login?x=1#y', { replace: true, state: { emailAlterado: true } })}>
           ir
         </button>
       );
@@ -105,7 +105,7 @@ describe('regressão: aviso de e-mail alterado no login', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ir' }));
 
     expect(await screen.findByText(AVISO)).toBeInTheDocument();
-    expect(screen.getByTestId('local').textContent).toBe('["?x=1",null]');
+    expect(screen.getByTestId('local').textContent).toBe('["?x=1","#y",null]');
   });
 
   it('não mostra o aviso em um acesso comum ao login', () => {
