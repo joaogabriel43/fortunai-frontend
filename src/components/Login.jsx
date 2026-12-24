@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Box, Paper, Typography, TextField, Button, Alert, Link } from '@mui/material';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { logErroSeguro } from '../utils/apiErrorUtils';
 import PasswordField from './PasswordField';
@@ -15,6 +15,8 @@ const Login = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
+  // F-126: depois de trocar o e-mail a sessão cai; o aviso vem pelo state da navegação.
+  const emailAlterado = useLocation().state?.emailAlterado === true;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -52,6 +54,12 @@ const Login = () => {
         <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', mb: 3 }}>
           Entre na sua conta para continuar
         </Typography>
+
+        {emailAlterado && (
+          <Alert severity="info" sx={{ width: '100%', mb: '16px' }}>
+            E-mail alterado. Entre novamente com o novo e-mail.
+          </Alert>
+        )}
 
         <Box component="form" onSubmit={handleSubmit}>
           <TextField

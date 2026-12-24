@@ -51,3 +51,23 @@ describe('Login — mostrar/ocultar senha', () => {
     expect(screen.getByRole('button', { name: /ocultar senha/i })).toBeInTheDocument();
   });
 });
+
+describe('regressão: aviso de e-mail alterado no login', () => {
+  const AVISO = 'E-mail alterado. Entre novamente com o novo e-mail.';
+
+  it('mostra o aviso quando a navegação traz state.emailAlterado', () => {
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/login', state: { emailAlterado: true } }]}>
+        <Login />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(AVISO)).toBeInTheDocument();
+  });
+
+  it('não mostra o aviso em um acesso comum ao login', () => {
+    renderLogin();
+
+    expect(screen.queryByText(AVISO)).toBeNull();
+  });
+});

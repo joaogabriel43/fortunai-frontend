@@ -17,11 +17,14 @@ const mockService = vi.hoisted(() => ({
   desativarConta: vi.fn(),
 }))
 
+// Referencias estaveis: os testes do F-126 conferem logout e navegacao.
+const mockAuth = vi.hoisted(() => ({ logout: vi.fn(), updateUser: vi.fn() }))
+const mockNavigate = vi.hoisted(() => vi.fn())
+
 vi.mock('../../contexts/AuthContext', () => ({
   useAuth: () => ({
     user: { id: 'uuid-1', nome: 'Joao Silva', email: 'joao@example.com', fotoUrl: null },
-    logout: vi.fn(),
-    updateUser: vi.fn(),
+    ...mockAuth,
   }),
 }))
 
@@ -31,7 +34,7 @@ vi.mock('../../services/configuracaoService', () => ({
 
 // ExclusaoContaModal usa useNavigate
 vi.mock('react-router-dom', () => ({
-  useNavigate: vi.fn(() => vi.fn()),
+  useNavigate: () => mockNavigate,
   Link: ({ children, to }) => <a href={to}>{children}</a>,
 }))
 
@@ -326,5 +329,110 @@ describe('regressão: falha ao ler as preferências deixa salvar os padrões por
     await act(async () => { fireEvent.click(salvar) })
     expect(mockService.atualizarPreferencias).toHaveBeenCalledWith(reais)
     expect(mockService.getPreferencias).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('regressão: senha atual ao trocar e-mail e excluir conta', () => {
+  const EMAIL_NOVO = 'novo@example.com'
+  const trocarEmail = (valor) =>
+    fireEvent.change(screen.getByDisplayValue('joao@example.com'), { target: { value: valor } })
+  const salvar = () => fireEvent.click(screen.getByRole('button', { name: /salvar perfil/i }))
+  const preencherESalvar = (senha = 'segredo1') => {
+    trocarEmail(EMAIL_NOVO)
+    fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: senha } })
+    salvar()
+  }
+
+  it('só o nome muda: não pede a senha, não envia senhaAtual e não sai da tela', async () => {
+    mockService.atualizarPerfil.mockResolvedValue({})
+    render(<Configuracoes />)
+    fireEvent.change(screen.getByDisplayValue('Joao Silva'), { target: { value: 'Joao Souza' } })
+    expect(screen.queryByLabelText('Senha atual')).toBeNull()
+    salvar()
+
+    expect(await screen.findByText('Perfil atualizado com sucesso')).toBeInTheDocument()
+    expect(mockService.atualizarPerfil).toHaveBeenCalledWith('Joao Souza', 'joao@example.com')
+    expect(mockAuth.updateUser).toHaveBeenCalledTimes(1)
+    expect(mockAuth.logout).toHaveBeenCalledTimes(0)
+    expect(mockNavigate).toHaveBeenCalledTimes(0)
+  })
+
+  it('e-mail diferente mostra o campo de senha atual', () => {
+    render(<Configuracoes />)
+    trocarEmail(EMAIL_NOVO)
+    const campo = screen.getByLabelText('Senha atual')
+    expect(campo).toHaveAttribute('type', 'password')
+    expect(campo).toHaveAttribute('autocomplete', 'current-password')
+
+    // o campo agora mostra o e-mail novo: voltar ao original some com a senha
+    fireEvent.change(screen.getByDisplayValue(EMAIL_NOVO), { target: { value: 'joao@example.com' } })
+    expect(screen.queryByLabelText('Senha atual')).toBeNull()
+  })
+
+  it('e-mail trocado: envia senhaAtual, encerra a sessão e vai ao login com o aviso', async () => {
+    mockService.atualizarPerfil.mockResolvedValue({})
+    render(<Configuracoes />)
+    preencherESalvar()
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1))
+    expect(mockService.atualizarPerfil).toHaveBeenCalledWith('Joao Silva', EMAIL_NOVO, 'segredo1')
+    expect(mockAuth.logout).toHaveBeenCalledTimes(1)
+    expect(mockNavigate).toHaveBeenCalledWith('/login', { replace: true, state: { emailAlterado: true } })
+    expect(mockAuth.updateUser).toHaveBeenCalledTimes(0)
+  })
+
+  it('mudar só maiúsculas do e-mail também pede e envia a senha', async () => {
+    mockService.atualizarPerfil.mockResolvedValue({})
+    render(<Configuracoes />)
+    trocarEmail('Joao@example.com')
+    fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'segredo1' } })
+    salvar()
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1))
+    expect(mockService.atualizarPerfil).toHaveBeenCalledWith('Joao Silva', 'Joao@example.com', 'segredo1')
+  })
+
+  it('e-mail trocado sem senha: avisa no campo e não chama o backend', async () => {
+    render(<Configuracoes />)
+    trocarEmail(EMAIL_NOVO)
+    salvar()
+
+    expect(await screen.findByText('Informe a senha atual para alterar o e-mail.')).toBeInTheDocument()
+    expect(mockService.atualizarPerfil).toHaveBeenCalledTimes(0)
+  })
+
+  it.each([
+    [{ status: 400, data: { error: 'Validation Failed', fields: { senhaAtual: 'obrigatória' } } }, 'Informe a senha atual para alterar o e-mail.'],
+    [{ status: 400, data: { error: 'Validation Failed', fields: { email: 'E-mail inválido' } } }, 'E-mail inválido'],
+    [{ status: 422, data: { message: 'texto do backend' } }, 'Senha atual incorreta.'],
+    [{ status: 409, data: { erro: 'Conflito', mensagem: 'texto do backend' } }, 'Este e-mail já está cadastrado.'],
+    [{ status: 429, data: { codigo: 'RATE_LIMIT' }, headers: { 'retry-after': '600' } }, 'Muitas tentativas. Tente novamente em 10 minutos.'],
+    [{ status: 429, data: { codigo: 'RATE_LIMIT' }, headers: { 'retry-after': '45' } }, 'Muitas tentativas. Tente novamente em 1 minuto.'],
+    [{ status: 429, data: { codigo: 'RATE_LIMIT' }, headers: {} }, 'Muitas tentativas. Aguarde alguns minutos e tente novamente.'],
+    [{ status: 503, data: { mensagem: 'texto do backend' } }, 'Serviço indisponível no momento. Tente novamente em instantes.'],
+  ])('perfil: resposta %j mostra "%s", limpa a senha e mantém a sessão', async (response, mensagem) => {
+    mockService.atualizarPerfil.mockRejectedValue({ response })
+    render(<Configuracoes />)
+    preencherESalvar()
+
+    expect(await screen.findByText(mensagem)).toBeInTheDocument()
+    expect(screen.getByLabelText('Senha atual')).toHaveValue('')
+    expect(mockAuth.logout).toHaveBeenCalledTimes(0)
+    expect(mockNavigate).toHaveBeenCalledTimes(0)
+  })
+
+  it('troca de senha: 429 mostra o tempo de espera e limpa a senha atual', async () => {
+    mockService.alterarSenha.mockRejectedValue({
+      response: { status: 429, data: { codigo: 'RATE_LIMIT' }, headers: { 'retry-after': '600' } },
+    })
+    render(<Configuracoes />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Segurança' }))
+    fireEvent.change(screen.getByLabelText('Senha atual'), { target: { value: 'antiga123' } })
+    fireEvent.change(screen.getByLabelText('Nova senha'), { target: { value: 'nova123' } })
+    fireEvent.change(screen.getByLabelText('Confirmar nova senha'), { target: { value: 'nova123' } })
+    fireEvent.click(screen.getByRole('button', { name: /alterar senha/i }))
+
+    expect(await screen.findByText('Muitas tentativas. Tente novamente em 10 minutos.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Senha atual')).toHaveValue('')
   })
 })
