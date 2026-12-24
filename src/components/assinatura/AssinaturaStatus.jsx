@@ -243,13 +243,7 @@ export default function AssinaturaStatus({ onSuccess }) {
           variant="outlined"
           color="error"
           onClick={abrirDialog}
-          sx={{
-            mt: '16px',
-            textTransform: 'none',
-            // error.main reprova 4,5:1 no tema claro (F-119).
-            color: 'statusText.negative',
-            borderColor: 'statusText.negative',
-          }}
+          sx={{ mt: '16px', textTransform: 'none' }}
         >
           {pendente ? 'Desistir do pagamento pendente' : cancelada ? 'Pedir reembolso' : 'Cancelar assinatura'}
         </Button>

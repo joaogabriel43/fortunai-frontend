@@ -78,6 +78,7 @@ const palettes = {
     // fundo de chip (main a 20% sobre o papel, ~4,6:1) onde o texto aparece.
     posText: '#4B7241',
     negText: '#AC413D',
+    negHover: '#8F3532', // hover do botao vermelho preenchido
     warnText: '#885F27',
     infoText: '#476A73',
 
@@ -134,6 +135,7 @@ const palettes = {
     // familia de matiz, so mais claros: 5,0:1 e 5,1:1 sobre o chip.
     posText: status.positive,
     negText: '#D9807D',
+    negHover: '#E8A09D',
     warnText: status.warning,
     infoText: '#74A5B0',
 
@@ -331,7 +333,27 @@ export function createAppTheme(mode = 'dark') {
         styleOverrides: {
           // Flat by default: sem gradiente nem sombra colorida (DESIGN.md).
           // Contrato de altura: 40 px por padrao (denso, telas de app); 48 px em size="large" (CTAs da landing). F9.
-          root: { borderRadius: radius.md, fontWeight: 700, paddingInline: 18, minHeight: 40 },
+          root: {
+            borderRadius: radius.md, fontWeight: 700, paddingInline: 18, minHeight: 40,
+            // Botao de erro: error.main como fundo ou texto reprova 4,5:1 (F-120).
+            // So os botoes mudam; chips, campos, alertas e icones seguem em error.main.
+            variants: [{
+              props: { color: 'error' },
+              style: {
+                '--variant-containedBg': c.negText,
+                '--variant-containedColor': c.onPrimary,
+                '--variant-textColor': c.negText,
+                '--variant-outlinedColor': c.negText,
+                '--variant-outlinedBorder': c.negText,
+                '@media (hover: hover)': {
+                  '&:hover': {
+                    '--variant-containedBg': c.negHover,
+                    '--variant-outlinedBorder': c.negText,
+                  },
+                },
+              },
+            }],
+          },
           sizeLarge: { minHeight: 48 },
           containedPrimary: {
             backgroundColor: c.primary,
