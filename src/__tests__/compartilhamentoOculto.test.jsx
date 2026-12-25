@@ -10,7 +10,7 @@ vi.mock('../contexts/AuthContext', () => ({ useAuth: () => ({ user: null }) }))
 // A landing monta FEATURES na carga do módulo, então cada cenário reimporta com a flag desejada.
 async function renderLandingComFlag(habilitado) {
   vi.resetModules()
-  vi.doMock('../config/features', () => ({ COMPARTILHAMENTO_HABILITADO: habilitado }))
+  vi.doMock('../config/features', () => ({ COMPARTILHAMENTO_HABILITADO: habilitado, IR_APURACAO_HABILITADA: false }))
   const { default: LandingPage } = await import('../pages/LandingPage')
   const { default: temaAtual } = await import('../theme')
   return render(
