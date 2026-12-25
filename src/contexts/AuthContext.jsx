@@ -161,10 +161,13 @@ export function AuthProvider({ children }) {
     // foi destruído — antes, a limpeza era uma promise solta e a próxima conta
     // podia logar com o cache da anterior ainda de pé. `authLogout` nunca
     // rejeita e tem teto de tempo próprio, então isto não trava a UI.
-    const logout = useCallback(async () => {
+    // F-126: `opcoes.state` leva um aviso à tela de login (ex.: e-mail alterado) na
+    // mesma e única navegação. Sem argumento, o comportamento é o de sempre.
+    const logout = useCallback(async (opcoes) => {
         encerrarSessaoLocal();
         await authLogout();
-        navigate('/login');
+        if (opcoes?.state) navigate('/login', { replace: true, state: opcoes.state });
+        else navigate('/login');
     }, [navigate, encerrarSessaoLocal]);
 
     // F-110 (L-5): o `isAuthenticated` só é recalculado em render, então um token que vence com a

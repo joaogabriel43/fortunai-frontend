@@ -9,7 +9,9 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import { useAuth } from '../contexts/AuthContext'
 import { configuracaoService } from '../services/configuracaoService'
 import ExclusaoContaModal from '../components/ExclusaoContaModal'
-import { extrairMensagemErroApi } from '../utils/apiErrorUtils'
+import {
+  extrairMensagemErroApi, mensagemErroSenhaAtual, mensagemMuitasTentativas,
+} from '../utils/apiErrorUtils'
 import usePagamentosHabilitados from '../hooks/usePagamentosHabilitados'
 import AssinaturaStatus from '../components/assinatura/AssinaturaStatus'
 
@@ -102,23 +104,57 @@ function TabPanel({ children, value, index }) {
 // ── Aba Perfil ───────────────────────────────────────────────────────────────
 
 function TabPerfil({ onSuccess }) {
-  const { user, updateUser } = useAuth()
+  const { user, updateUser, logout } = useAuth()
   const [nome, setNome] = useState(user?.nome || '')
   const [email, setEmail] = useState(user?.email || '')
+  // F-126: a senha atual fica só neste estado local e é limpa a cada resposta.
+  const [senhaAtual, setSenhaAtual] = useState('')
+  const [erroSenha, setErroSenha] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const fileRef = useRef()
 
+  // Comparação exata (sem lowercase): mudar só maiúsculas também pede a senha.
+  const emailMudou = email.trim() !== (user?.email || '')
+
+  // Voltou ao e-mail original: o campo de senha some, e o que foi digitado some junto.
+  const handleEmail = (valor) => {
+    setEmail(valor)
+    if (valor.trim() === (user?.email || '')) setSenhaAtual('')
+  }
+
   const handleSalvar = async () => {
     setError('')
+    setErroSenha('')
     if (!nome.trim() || !email.trim()) { setError('Nome e email são obrigatórios'); return }
+    if (emailMudou && !senhaAtual) { setErroSenha('Informe a senha atual para alterar o e-mail.'); return }
     setLoading(true)
     try {
+      if (emailMudou) {
+        await configuracaoService.atualizarPerfil(nome.trim(), email.trim(), senhaAtual)
+        setSenhaAtual('')
+        // O backend derruba as sessões ao trocar o e-mail: sair e avisar no login.
+        // O aviso vai pelo state da navegação (feita pelo logout), nunca pela URL.
+        await logout({ state: { emailAlterado: true } })
+        return
+      }
       await configuracaoService.atualizarPerfil(nome.trim(), email.trim())
+      setSenhaAtual('')
       await updateUser()
       onSuccess('Perfil atualizado com sucesso')
-    } catch {
-      setError('Não foi possível salvar o perfil. Tente novamente.')
+    } catch (err) {
+      setSenhaAtual('')
+      const status = err?.response?.status
+      if (status === 400 && err.response.data?.fields?.senhaAtual) {
+        setErroSenha('Informe a senha atual para alterar o e-mail.')
+      } else if (status === 409) {
+        setError('Este e-mail já está cadastrado.')
+      } else {
+        const fallback = 'Não foi possível salvar o perfil. Tente novamente.'
+        // Sem troca de e-mail não há senha em jogo: só o 422 perde a mensagem própria.
+        const msgSenha = status === 422 && !emailMudou ? null : mensagemErroSenhaAtual(err)
+        setError(msgSenha || (status === 400 ? extrairMensagemErroApi(err, fallback) : fallback))
+      }
     } finally {
       setLoading(false)
     }
@@ -245,8 +281,21 @@ function TabPerfil({ onSuccess }) {
         <Stack sx={{ gap: '16px' }}>
           <CamposGrid>
             <TextField label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} fullWidth />
-            <TextField label="Email" value={email} onChange={(e) => setEmail(e.target.value)} fullWidth type="email" />
+            <TextField label="Email" value={email} onChange={(e) => handleEmail(e.target.value)} fullWidth type="email" />
           </CamposGrid>
+
+          {emailMudou && (
+            <TextField
+              label="Senha atual"
+              type="password"
+              autoComplete="current-password"
+              value={senhaAtual}
+              onChange={(e) => setSenhaAtual(e.target.value)}
+              error={!!erroSenha}
+              helperText={erroSenha || 'Para alterar o e-mail, confirme a senha atual.'}
+              fullWidth
+            />
+          )}
 
           {error && <Alert severity="error">{error}</Alert>}
 
@@ -282,7 +331,11 @@ function TabSeguranca({ onSuccess }) {
       onSuccess('Senha alterada com sucesso')
     } catch (err) {
       const status = err.response?.status
-      setError(status === 422 ? 'Senha atual incorreta' : 'Não foi possível alterar a senha')
+      // F-126: a senha atual não fica no campo depois de uma resposta de erro,
+      // e o limite de tentativas (429) vale também para a troca de senha.
+      setSenhaAtual('')
+      if (status === 429) setError(mensagemMuitasTentativas(err))
+      else setError(status === 422 ? 'Senha atual incorreta' : 'Não foi possível alterar a senha')
     } finally {
       setLoading(false)
     }

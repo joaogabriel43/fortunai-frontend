@@ -3,8 +3,9 @@ import api from './api'
 export const configuracaoService = {
   getPerfil: () => api.get('/usuario/perfil').then((r) => r.data),
 
-  atualizarPerfil: (nome, email) =>
-    api.put('/usuario/perfil', { nome, email }).then((r) => r.data),
+  // F-126: senhaAtual so vai no corpo quando o e-mail mudou.
+  atualizarPerfil: (nome, email, senhaAtual) =>
+    api.put('/usuario/perfil', senhaAtual ? { nome, email, senhaAtual } : { nome, email }).then((r) => r.data),
 
   alterarSenha: (senhaAtual, novaSenha) =>
     api.put('/usuario/senha', { senhaAtual, novaSenha }),
@@ -22,5 +23,5 @@ export const configuracaoService = {
     }).then((r) => r.data.fotoUrl)
   },
 
-  desativarConta: () => api.delete('/usuario/conta'),
+  desativarConta: (senhaAtual) => api.delete('/usuario/conta', { data: { senhaAtual } }),
 }

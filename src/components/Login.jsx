@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Box, Paper, Typography, TextField, Button, Alert, Link } from '@mui/material';
-import { Link as RouterLink } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { logErroSeguro } from '../utils/apiErrorUtils';
 import PasswordField from './PasswordField';
@@ -15,6 +15,23 @@ const Login = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
+  // F-126: depois de trocar o e-mail a sessão cai; o aviso vem pelo state da navegação.
+  // Guardado num estado local e tirado do histórico em seguida, para não voltar ao
+  // recarregar. O state pode chegar com o Login já montado (o ProtectedRoute redireciona
+  // sem state antes de o logout navegar), por isso o efeito também liga o aviso.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [emailAlterado, setEmailAlterado] = useState(location.state?.emailAlterado === true);
+  useEffect(() => {
+    if (location.state?.emailAlterado === true) {
+      setEmailAlterado(true);
+      // Sem espalhar o location: o `key` antigo iria junto.
+      navigate(
+        { pathname: location.pathname, search: location.search, hash: location.hash },
+        { replace: true, state: null }
+      );
+    }
+  }, [location, navigate]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -52,6 +69,12 @@ const Login = () => {
         <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', mb: 3 }}>
           Entre na sua conta para continuar
         </Typography>
+
+        {emailAlterado && (
+          <Alert severity="info" sx={{ width: '100%', mb: '16px' }}>
+            E-mail alterado. Entre novamente com o novo e-mail.
+          </Alert>
+        )}
 
         <Box component="form" onSubmit={handleSubmit}>
           <TextField

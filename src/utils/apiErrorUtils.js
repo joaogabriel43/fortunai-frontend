@@ -47,6 +47,29 @@ export const mensagemComConflitoDeSaldo = (error, fallback) =>
   ehConflitoDeSaldo(error) ? MSG_CONFLITO_SALDO : fallback;
 
 /**
+ * Mensagem do 429 dos endpoints que pedem a senha atual (F-126). Usa o header
+ * `Retry-After` (segundos) para dizer em quantos minutos tentar de novo.
+ */
+export const mensagemMuitasTentativas = (error) => {
+  const segundos = Number(error?.response?.headers?.['retry-after']);
+  if (!(segundos > 0)) return 'Muitas tentativas. Aguarde alguns minutos e tente novamente.';
+  const minutos = Math.ceil(segundos / 60);
+  return `Muitas tentativas. Tente novamente em ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}.`;
+};
+
+/**
+ * Mensagem para 422 / 429 / 503 dos endpoints que pedem a senha atual, ou `null`
+ * para qualquer outro status. Decide só pelo status, nunca pelo texto do backend.
+ */
+export const mensagemErroSenhaAtual = (error) => {
+  const status = error?.response?.status;
+  if (status === 422) return 'Senha atual incorreta.';
+  if (status === 429) return mensagemMuitasTentativas(error);
+  if (status === 503) return 'Serviço indisponível no momento. Tente novamente em instantes.';
+  return null;
+};
+
+/**
  * Loga um erro de API no console SEM vazar dado sensível (SEC-03).
  *
  * Um erro Axios carrega `config.headers.Authorization` (o JWT) e `config.data`

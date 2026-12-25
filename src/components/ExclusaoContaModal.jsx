@@ -8,6 +8,7 @@ import { useTheme } from '@mui/material/styles'
 import { useAuth } from '../contexts/AuthContext'
 import { useNavigate } from 'react-router-dom'
 import api from '../services/api'
+import { mensagemErroSenhaAtual } from '../utils/apiErrorUtils'
 
 const CONFIRMACAO_REQUIRED = 'EXCLUIR'
 
@@ -26,12 +27,16 @@ const ExclusaoContaModal = ({ open, onClose }) => {
   const [loading, setLoading] = useState(false)
   const [erro, setErro] = useState(null)
 
-  const podeConfirmar = texto === CONFIRMACAO_REQUIRED
+  // F-126: a senha fica só neste estado local e é limpa a cada resposta.
+  const [senha, setSenha] = useState('')
+
+  const podeConfirmar = texto === CONFIRMACAO_REQUIRED && senha.length > 0
 
   if (!open) return null
 
   const handleFechar = () => {
     setTexto('')
+    setSenha('')
     setErro(null)
     onClose()
   }
@@ -42,13 +47,18 @@ const ExclusaoContaModal = ({ open, onClose }) => {
     setErro(null)
     try {
       await api.delete('/conta', {
-        data: { confirmacao: CONFIRMACAO_REQUIRED },
+        data: { confirmacao: CONFIRMACAO_REQUIRED, senhaAtual: senha },
       })
+      setSenha('')
       // await: exclusao de conta nao pode deixar cache do PWA para tras (F-01)
       await logout()
       navigate('/')
     } catch (e) {
+      setSenha('')
       const msg =
+        (e?.response?.status === 400 && e.response.data?.fields?.senhaAtual
+          ? 'Informe a senha atual para excluir a conta.'
+          : mensagemErroSenhaAtual(e)) ||
         e?.response?.data?.message ||
         e?.response?.data?.mensagem ||
         'Não foi possível excluir a conta. Tente novamente.'
@@ -101,6 +111,17 @@ const ExclusaoContaModal = ({ open, onClose }) => {
             },
           }}
           inputProps={{ 'aria-label': 'confirmação de exclusão' }}
+        />
+
+        <TextField
+          fullWidth
+          label="Senha atual"
+          type="password"
+          autoComplete="current-password"
+          value={senha}
+          onChange={(e) => setSenha(e.target.value)}
+          size="small"
+          sx={{ mb: '16px' }}
         />
 
         {erro && (

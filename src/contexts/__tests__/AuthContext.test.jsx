@@ -648,3 +648,38 @@ describe('regressão: token de outro usuário adotado em silêncio', () => {
     expect(navegar).toHaveBeenCalledWith('/login')
   })
 })
+
+describe('regressão: navegação dupla depois da troca de e-mail', () => {
+  const Sair = ({ opcoes }) => {
+    const { logout } = useAuth()
+    return <button onClick={() => logout(opcoes)}>sair</button>
+  }
+  const sair = async (opcoes) => {
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <Sair opcoes={opcoes} />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+    await act(async () => { screen.getByText('sair').click() })
+    await waitFor(() => expect(navegar).toHaveBeenCalledTimes(1))
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+  })
+
+  it('logout com state: uma navegação só, com replace e o state exato', async () => {
+    await sair({ state: { emailAlterado: true } })
+
+    expect(navegar).toHaveBeenCalledWith('/login', { replace: true, state: { emailAlterado: true } })
+  })
+
+  it('logout sem argumento: navega como antes', async () => {
+    await sair(undefined)
+
+    expect(navegar).toHaveBeenCalledWith('/login')
+  })
+})
