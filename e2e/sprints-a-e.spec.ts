@@ -368,12 +368,13 @@ test.describe('Sprint E — IR Investimentos', () => {
     await expect(page.getByText(/Internal Server Error/i)).not.toBeVisible()
   })
 
-  // ── UI: Sidebar contém "IR Investimentos" ─────────────────────────────
+  // ── UI: Sidebar não oferece IR (IR_APURACAO_HABILITADA) ─────────────────────────────
 
-  test('Sprint E-5 — UI: Sidebar tem link "IR Investimentos" com chip Premium para FREE', async ({ page }) => {
+  test('Sprint E-5 — UI: Sidebar não tem link de IR enquanto a apuração está em revisão', async ({ page }) => {
     await page.goto('/dashboard')
 
-    // Link IR existe para todos os usuários (chip dourado "Premium" para FREE)
-    await expect(page.getByRole('link', { name: /IR Investimentos/i })).toBeVisible({ timeout: 8_000 })
+    // Espera o menu carregar antes de afirmar a ausência
+    await expect(page.getByRole('link', { name: 'Metas' }).first()).toBeVisible({ timeout: 8_000 })
+    await expect(page.getByRole('link', { name: /IR Investimentos/i })).toHaveCount(0)
   })
 })

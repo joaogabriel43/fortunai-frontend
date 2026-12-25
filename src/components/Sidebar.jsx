@@ -6,6 +6,7 @@ import UserMenu from './layout/UserMenu'
 import ThemeToggle from './layout/ThemeToggle'
 import PlanoBadge from './plano/PlanoBadge'
 import usePlano from '../hooks/usePlano'
+import { IR_APURACAO_HABILITADA } from '../config/features'
 
 const NAV_LINKS = [
   { to: '/dashboard',       label: 'Dashboard' },
@@ -16,7 +17,9 @@ const NAV_LINKS = [
   { to: '/calculadoras',    label: 'Calculadoras',    tutorial: 'calculadoras' },
   { to: '/fluxo-caixa',    label: 'Fluxo de Caixa' },
   { to: '/metas',          label: 'Metas' },
-  { to: '/ir',             label: 'IR Investimentos', premiumOnly: true },
+  ...(IR_APURACAO_HABILITADA
+    ? [{ to: '/ir', label: 'IR Investimentos', premiumOnly: true }]
+    : []),
   { to: '/configuracoes',  label: 'Configurações' },
   { to: '/status',         label: 'Status' },
 ]

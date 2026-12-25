@@ -5,9 +5,9 @@ export const SITE_URL = 'https://www.pondero.com.br'
 export const PAGINAS = {
   home: {
     path: '/',
-    title: 'Pondero — Orçamento, investimentos e IR em um só lugar',
+    title: 'Pondero — Orçamento e investimentos em um só lugar',
     description:
-      'Organize orçamento, investimentos e IR em uma visão integrada, com análises, insights e simulações para decidir com mais clareza.',
+      'Organize orçamento e investimentos em uma visão integrada, com análises, insights e simulações para decidir com mais clareza.',
   },
   privacidade: {
     path: '/privacidade',
@@ -25,13 +25,13 @@ export const PAGINAS = {
     path: '/login',
     title: 'Entrar — Pondero',
     description:
-      'Acesse sua conta no Pondero para acompanhar orçamento, investimentos e IR em um só lugar.',
+      'Acesse sua conta no Pondero para acompanhar orçamento e investimentos em um só lugar.',
   },
   registrar: {
     path: '/registrar',
     title: 'Criar conta — Pondero',
     description:
-      'Crie sua conta no Pondero e organize orçamento, investimentos e IR em uma visão integrada.',
+      'Crie sua conta no Pondero e organize orçamento e investimentos em uma visão integrada.',
   },
   // Páginas fora do índice: sem canonical/og:url (canonical contradiria o noindex).
   status: {

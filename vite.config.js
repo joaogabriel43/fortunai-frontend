@@ -14,7 +14,7 @@ export default defineConfig({
       manifest: {
         name: 'Pondero — Organização Financeira',
         short_name: 'Pondero',
-        description: 'Organize orçamento, investimentos e IR em uma visão integrada',
+        description: 'Organize orçamento e investimentos em uma visão integrada',
         theme_color: '#09100E',
         background_color: '#09100E',
         display: 'standalone',

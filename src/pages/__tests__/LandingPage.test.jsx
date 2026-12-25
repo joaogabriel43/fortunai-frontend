@@ -26,7 +26,7 @@ describe('LandingPage — página pública de apresentação (ADR-039)', () => {
         expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
             /clareza para organizar suas finanças/i
         )
-        expect(screen.getByText(/orçamento, investimentos e Imposto de Renda \(IR\) em uma visão integrada/i)).toBeInTheDocument()
+        expect(screen.getByText(/orçamento e investimentos em uma visão integrada/i)).toBeInTheDocument()
         expect(screen.getByText('Organização assistida')).toBeInTheDocument()
         expect(screen.getByText('Centralize sua rotina')).toBeInTheDocument()
         expect(screen.queryByText(/recomendação de investimento/i)).not.toBeInTheDocument()
@@ -74,11 +74,11 @@ describe('LandingPage — página pública de apresentação (ADR-039)', () => {
         expect(screen.getByText('Política de Privacidade')).toHaveAttribute('href', '/privacidade')
     })
 
-    // 5 e não 6: o card "Orçamento a dois" está escondido por COMPARTILHAMENTO_HABILITADO=false
-    // (src/config/features.js) até o convite funcionar. Ao ligar a flag, este número volta a 6.
-    it('mostra as 5 features (Orçamento a dois escondido)', () => {
+    // 4 e não 6: "Orçamento a dois" (COMPARTILHAMENTO_HABILITADO) e IR (IR_APURACAO_HABILITADA) escondidos
+    // (src/config/features.js). Cada flag ligada devolve um card.
+    it('mostra as 4 features (Orçamento a dois e IR escondidos)', () => {
         renderLanding()
-        expect(screen.getAllByTestId('landing-feature-card')).toHaveLength(5)
+        expect(screen.getAllByTestId('landing-feature-card')).toHaveLength(4)
     })
 
     it('oferece o alternador de tema no header público da landing', () => {
@@ -107,7 +107,7 @@ describe('LandingPage — página pública de apresentação (ADR-039)', () => {
         // sem mock de api: se algum fetch/api fosse chamado, o import real de axios
         // dispararia rede no jsdom e o teste falharia por unhandled rejection
         renderLanding()
-        expect(screen.getAllByTestId('landing-feature-card')).toHaveLength(5)
+        expect(screen.getAllByTestId('landing-feature-card')).toHaveLength(4)
     })
 })
 
