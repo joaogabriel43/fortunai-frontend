@@ -11,7 +11,7 @@ import ShowChartIcon from '@mui/icons-material/ShowChart';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner';
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
-import { COMPARTILHAMENTO_HABILITADO } from '../config/features';
+import { COMPARTILHAMENTO_HABILITADO, IR_APURACAO_HABILITADA } from '../config/features';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import CreditCardOffOutlinedIcon from '@mui/icons-material/CreditCardOffOutlined';
@@ -32,7 +32,9 @@ const FEATURES = [
     { icon: SmartToyOutlinedIcon, titulo: 'Organização assistida', texto: 'Registre gastos em linguagem natural e mantenha seu orçamento atualizado sem interromper sua rotina.' },
     { icon: AccountBalanceWalletOutlinedIcon, titulo: 'Orçamento inteligente', texto: 'Limites por categoria com projeção de estouro, calendário de gastos, cartões virtuais e detecção automática de assinaturas como Netflix, Uber One e iFood — mostrando exatamente onde o dinheiro está vazando todo mês.' },
     { icon: ShowChartIcon, titulo: 'Carteira e análises', texto: 'Acompanhe carteira, setores, correlação, simulações de alocação e metodologias de preço-teto em uma visão organizada.' },
-    { icon: ReceiptLongOutlinedIcon, titulo: 'IR da bolsa sem susto', texto: 'Apuração mensal com isenção de R$ 20 mil, compensação de prejuízos, DARF pronto e relatório anual para a declaração.' },
+    ...(IR_APURACAO_HABILITADA
+        ? [{ icon: ReceiptLongOutlinedIcon, titulo: 'IR da bolsa sem susto', texto: 'Apuração mensal com isenção de R$ 20 mil, compensação de prejuízos, DARF pronto e relatório anual para a declaração.' }]
+        : []),
     { icon: QrCodeScannerIcon, titulo: 'Scanner de notas fiscais', texto: 'Aponte para o QR Code da NF-e e os itens entram categorizados no seu orçamento.' },
     ...(COMPARTILHAMENTO_HABILITADO
         ? [{ icon: GroupOutlinedIcon, titulo: 'Orçamento a dois', texto: 'Compartilhe as finanças com quem divide a vida com você — visão unificada, contas separadas.' }]
@@ -40,7 +42,7 @@ const FEATURES = [
 ];
 
 const STATS = [
-    { numero: '35+', rotulo: 'ferramentas de orçamento, investimento e IR' },
+    { numero: '35+', rotulo: 'ferramentas de orçamento e investimento' },
     { numero: 'Acesso antecipado', rotulo: 'Pondero está em desenvolvimento' },
     { numero: 'Dados protegidos', rotulo: 'Dados tratados em conformidade com a LGPD.' },
     { numero: 'R$ 0', rotulo: 'para começar — sem cartão de crédito' },
@@ -53,7 +55,7 @@ const PASSOS = [
 ];
 
 const FAQ = [
-    { p: 'O Pondero é gratuito?', r: 'Sim — o plano gratuito cobre o essencial do orçamento e dos investimentos. Recursos avançados (como a apuração de IR e análises exclusivas) fazem parte do plano Premium.' },
+    { p: 'O Pondero é gratuito?', r: 'Sim — o plano gratuito cobre o essencial do orçamento e dos investimentos. Recursos avançados (como análises exclusivas) fazem parte do plano Premium.' },
     { p: 'Preciso informar dados do meu banco ou cartão?', r: 'Não. Você lança pelo chat, importa extratos CSV/OFX ou escaneia notas fiscais. Os cartões do orçamento são 100% virtuais — nunca pedimos número real, CVV ou validade.' },
     { p: 'Meus dados estão seguros?', r: 'Senhas com bcrypt, sessão com tokens rotativos de curta duração, consentimento LGPD explícito e exclusão total da conta quando você quiser.' },
     { p: 'Como a IA participa da experiência?', r: 'A IA ajuda a interpretar registros em linguagem natural e a organizar informações. Análises, simulações e cálculos financeiros seguem regras determinísticas do sistema, mantendo você no controle das decisões.' },
@@ -110,7 +112,7 @@ const LandingPage = () => {
                                     Clareza para organizar suas finanças e planejar o futuro
                                 </Typography>
                                 <Typography variant="h6" sx={{ color: 'text.secondary', fontWeight: 400, mb: 3 }}>
-                                    Acompanhe orçamento, investimentos e Imposto de Renda (IR) em uma visão integrada —
+                                    Acompanhe orçamento e investimentos em uma visão integrada —
                                     com análises, insights e simulações para entender melhor suas escolhas.
                                 </Typography>
                                 <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -277,8 +279,8 @@ const LandingPage = () => {
                         <Grid size={{ xs: 12, md: 4 }}>
                             <Typography variant="h6" fontWeight={700} sx={{ color: 'primary.main', mb: 1 }}>Pondero</Typography>
                             <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
-                                Plataforma de organização financeira que integra orçamento,
-                                investimentos e IR em um só lugar.
+                                Plataforma de organização financeira que integra orçamento e
+                                investimentos em um só lugar.
                             </Typography>
                             {/* Link do GitHub removido: apontava para o repo "fortunai-frontend" (nome antigo).
                                 Voltar quando existir um repositório público com o nome Pondero. */}

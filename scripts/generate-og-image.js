@@ -17,7 +17,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${
   <rect width="${WIDTH}" height="${HEIGHT}" fill="${BG}"/>
   <rect x="80" y="240" width="8" height="150" rx="4" fill="${ACCENT}"/>
   <text x="120" y="340" font-family="Georgia, 'Times New Roman', serif" font-size="128" font-weight="600" fill="#FFFFFF">Pondero</text>
-  <text x="124" y="400" font-family="Arial, Helvetica, sans-serif" font-size="34" fill="${TEXT_DIM}">Orçamento, investimentos e IR em uma visão integrada</text>
+  <text x="124" y="400" font-family="Arial, Helvetica, sans-serif" font-size="34" fill="${TEXT_DIM}">Orçamento e investimentos em uma visão integrada</text>
   <text x="124" y="560" font-family="Arial, Helvetica, sans-serif" font-size="28" fill="${ACCENT}">pondero.com.br</text>
 </svg>`
 

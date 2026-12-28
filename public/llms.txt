@@ -1,8 +1,8 @@
 # Pondero
 
-> Assistente financeiro pessoal em português do Brasil que reúne orçamento, investimentos e Imposto de Renda da bolsa em uma visão integrada, com registro de gastos em linguagem natural.
+> Assistente financeiro pessoal em português do Brasil que reúne orçamento e investimentos em uma visão integrada, com registro de gastos em linguagem natural.
 
-Pondero é um aplicativo web. A área logada (dashboard, chat, orçamento, investimentos, IR) exige conta e não é indexável; apenas as páginas públicas abaixo são destinadas a rastreadores.
+Pondero é um aplicativo web. A área logada (dashboard, chat, orçamento, investimentos) exige conta e não é indexável; apenas as páginas públicas abaixo são destinadas a rastreadores.
 
 ## Páginas públicas
 
@@ -17,7 +17,6 @@ Pondero é um aplicativo web. A área logada (dashboard, chat, orçamento, inves
 - Organização assistida: registro de gastos em linguagem natural.
 - Orçamento: limites por categoria com projeção de estouro, calendário de gastos, cartões virtuais e assinaturas detectadas automaticamente.
 - Carteira e análises: acompanhamento de carteira, setores, correlação, simulações de alocação e metodologias de preço-teto.
-- IR da bolsa: apuração mensal com isenção de R$ 20 mil, compensação de prejuízos, DARF e relatório anual para a declaração.
 - Scanner de notas fiscais: leitura do QR Code da NF-e com itens categorizados no orçamento.
 
 ## Observações

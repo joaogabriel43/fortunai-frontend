@@ -22,6 +22,7 @@ import usePlano from '../hooks/usePlano';
 import useIr from '../hooks/useIr';
 import { hojeLocal } from '../utils/dateUtils';
 import { pageContainerSx } from '../constants/layout';
+import { IR_APURACAO_HABILITADA } from '../config/features';
 
 // ── Constantes ────────────────────────────────────────────────────────────────
 
@@ -449,7 +450,7 @@ const TabelaOperacoes = ({ operacoes, onExcluir }) => {
 
 // ── Página principal ──────────────────────────────────────────────────────────
 
-const IrPage = () => {
+const IrApuracao = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { isPremium, isLimitado, loading: planoLoading } = usePlano();
@@ -641,5 +642,12 @@ const IrPage = () => {
     </Box>
   );
 };
+
+// Com a flag desligada IrApuracao não monta, então useIr e usePlano não chamam a API.
+const IrPage = () => (IR_APURACAO_HABILITADA ? <IrApuracao /> : (
+  <Box sx={pageContainerSx}>
+    <Alert severity="info">A apuração de IR está em revisão</Alert>
+  </Box>
+));
 
 export default IrPage;

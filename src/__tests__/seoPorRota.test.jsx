@@ -25,7 +25,7 @@ vi.mock('../hooks/useMetricas', () => ({
 }))
 
 const SITE = 'https://www.pondero.com.br'
-const TITULO_HOME = 'Pondero — Orçamento, investimentos e IR em um só lugar'
+const TITULO_HOME = 'Pondero — Orçamento e investimentos em um só lugar'
 
 const meta = (seletor) => document.head.querySelector(seletor)
 const conteudo = (seletor) => meta(seletor)?.getAttribute('content')
