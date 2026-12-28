@@ -135,10 +135,15 @@ const LandingPage = () => {
                 {/* Stats strip */}
                 <Reveal>
                     <Paper sx={{ p: { xs: 2.5, md: 3 }, borderRadius: '16px', boxShadow: 'none', mb: { xs: 4, md: 6 } }}>
-                        <Grid container spacing={2}>
+                        <Grid container rowSpacing={2} columnSpacing={{ xs: '16px', md: 2 }}>
                             {STATS.map((s) => (
-                                <Grid key={s.rotulo} size={{ xs: 6, md: 3 }}>
-                                    <Typography variant="h4" fontWeight={800} sx={{ color: 'primary.main' }}>{s.numero}</Typography>
+                                <Grid key={s.rotulo} size={{ xs: 6, md: 3 }} sx={{ minWidth: 0 }}>
+                                    {/* `numero` também recebe texto ("Acesso antecipado"): abaixo de md a
+                                        fonte acompanha a largura para caber na coluna de 320 a 430px. */}
+                                    <Typography variant="h4" fontWeight={800} sx={{
+                                        color: 'primary.main', overflowWrap: 'anywhere',
+                                        fontSize: { xs: 'clamp(1.25rem, 6vw, 2.125rem)', md: '2.125rem' },
+                                    }}>{s.numero}</Typography>
                                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>{s.rotulo}</Typography>
                                 </Grid>
                             ))}
