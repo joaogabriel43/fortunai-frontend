@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom'
 const MENSAGENS = {
   CHAT_MENSAGEM: {
     titulo: 'Limite do plano gratuito atingido',
-    descricao: (uso) => `Você usou ${uso?.usado ?? '?'}/${uso?.limite ?? '?'} mensagens hoje. Faça upgrade para mensagens ilimitadas.`,
+    descricao: (uso) => `Você usou ${uso?.usado ?? '?'}/${uso?.limite ?? '?'} mensagens hoje. Com o Premium, são até 50 mensagens por dia.`,
     resetavel: true,
   },
   ANOMALIA_DETECCAO: {

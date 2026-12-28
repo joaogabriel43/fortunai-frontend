@@ -32,6 +32,12 @@ describe('LandingPage — página pública de apresentação (ADR-039)', () => {
         expect(screen.queryByText(/recomendação de investimento/i)).not.toBeInTheDocument()
     })
 
+    it('responde no FAQ o que o plano gratuito cobre e o que o Premium aumenta', () => {
+        renderLanding()
+
+        expect(screen.getByText('Sim — o plano gratuito cobre orçamento, metas e acompanhamento da carteira, com limites de uso nas análises e na IA. O Premium aumenta esses limites e libera exportação em PDF e alertas de preço.')).toBeInTheDocument()
+    })
+
     it('expande siglas na primeira menção e mantém a copy de conformidade da main', () => {
         renderLanding()
 

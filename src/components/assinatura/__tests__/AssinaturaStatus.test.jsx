@@ -55,6 +55,7 @@ describe('AssinaturaStatus', () => {
     assinaturaService.status.mockResolvedValue(null)
     renderStatus()
     expect(await screen.findByRole('link', { name: 'Ver planos' })).toHaveAttribute('href', '/plano')
+    expect(screen.getByText('Você está no plano Gratuito. O Premium aumenta os limites de uso e libera exportação em PDF e alertas de preço.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Cancelar assinatura' })).not.toBeInTheDocument()
   })
 
