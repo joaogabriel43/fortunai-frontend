@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import api from '../api';
 import { __resetParaTestes } from '../tokenRefresh';
+import { API_BASE_URL } from '../../config/apiUrl';
 
 // Exercita o interceptor REAL de api.js trocando só o adapter (sem rede).
 const resposta = (config, status, data = {}) => ({ data, status, statusText: '', headers: {}, config });
@@ -172,5 +173,61 @@ describe('api interceptor — sessão expirada (403 do entry point do Spring)', 
 
       expect(chamadas).toEqual([{ url: '/investimentos/portfolio', authorization: 'Bearer jwt-velho' }]);
     });
+  });
+});
+
+describe('regressão: token só para o nosso backend', () => {
+  let adapter;
+  let vistos;
+
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('authToken', 'jwt-atual');
+    localStorage.setItem('refreshToken', 'rt-atual');
+    __resetParaTestes();
+    // Também o header padrão que o login grava: ele não pode vazar junto.
+    api.defaults.headers.common.Authorization = 'Bearer jwt-atual';
+    vistos = [];
+    adapter = api.defaults.adapter;
+    api.defaults.adapter = vi.fn((config) => {
+      vistos.push({ url: config.url, authorization: config.headers.Authorization });
+      return Promise.resolve(resposta(config, 200));
+    });
+  });
+
+  afterEach(() => {
+    api.defaults.adapter = adapter;
+    delete api.defaults.headers.common.Authorization;
+  });
+
+  it.each([
+    'https://exemplo.invalid/dados',
+    '//exemplo.invalid/dados',
+  ])('%s (outra origem) não leva Authorization', async (url) => {
+    await api.get(url);
+
+    expect(vistos[0].authorization).toBeUndefined();
+  });
+
+  it.each([
+    '/metas',
+    'metas',
+    `${API_BASE_URL}/metas`,
+  ])('%s (nosso backend) leva o token', async (url) => {
+    await api.get(url);
+
+    expect(vistos[0].authorization).toBe('Bearer jwt-atual');
+  });
+
+  it('401 de outra origem não dispara refresh e sobe ao chamador', async () => {
+    api.defaults.adapter = vi.fn((config) => {
+      vistos.push({ url: config.url });
+      return rejeita(config, 401);
+    });
+
+    await expect(api.get('https://exemplo.invalid/dados')).rejects.toMatchObject({ response: { status: 401 } });
+
+    expect(vistos).toEqual([{ url: 'https://exemplo.invalid/dados' }]);
+    expect(localStorage.getItem('authToken')).toBe('jwt-atual');
   });
 });

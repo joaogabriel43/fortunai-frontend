@@ -34,9 +34,27 @@ describe('Content Security Policy de produção', () => {
   it('permite HTTPS e WebSocket seguro para o backend real', () => {
     expect(cspDirective('connect-src')).toContain('https://api.pondero.com.br')
     expect(cspDirective('connect-src')).toContain('wss://api.pondero.com.br')
-    expect(cspDirective('connect-src')).toContain('https://finassistant-api.onrender.com')
-    expect(cspDirective('connect-src')).toContain('wss://finassistant-api.onrender.com')
     expect(cspDirective('connect-src')).not.toMatch(/<URL>|placeholder/i)
+  })
+
+  // F-127: o Render está desativado desde 10/09/2026; o host antigo não pode voltar ao CSP.
+  it('lista no connect-src só o próprio site e o backend atual', () => {
+    expect(cspDirective('connect-src')).toBe(
+      "connect-src 'self' https://api.pondero.com.br wss://api.pondero.com.br",
+    )
+    expect(cspValue()).not.toContain('onrender.com')
+  })
+
+  // F-127: sem preload — entrar na lista de preload é decisão separada do dono.
+  it('envia HSTS e Permissions-Policy em todas as rotas, inclusive 404', () => {
+    const todas = vercelConfig().headers.find(({ source }) => source === '/(.*)').headers
+    const valor = (nome) => todas.find(({ key }) => key === nome)?.value
+
+    expect(valor('Strict-Transport-Security')).toBe('max-age=63072000; includeSubDomains')
+    expect(valor('Permissions-Policy')).toBe(
+      'accelerometer=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), '
+      + 'hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()',
+    )
   })
 
   it('gera o bundle com a URL completa da API, incluindo o prefixo /api', () => {
