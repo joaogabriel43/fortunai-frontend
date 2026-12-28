@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { ThemeProvider } from '@mui/material/styles'
@@ -55,8 +55,41 @@ describe('PlanoPage', () => {
 
   it('mostra tabela Free vs Premium com dois cards', () => {
     renderPage()
-    expect(screen.getByText(/Gratuito/i)).toBeInTheDocument()
+    expect(screen.getByText('Gratuito')).toBeInTheDocument()
     expect(screen.getByText('Premium')).toBeInTheDocument()
+  })
+
+  describe('regressão: planos sem promessa ilimitada', () => {
+    const itensDe = (lista) => within(lista).getAllByRole('listitem').map((item) => item.textContent)
+
+    it('cada card lista exatamente os itens do plano', () => {
+      renderPage()
+      const [gratuito, premium] = screen.getAllByRole('list')
+      expect(itensDe(gratuito)).toEqual([
+        'Orçamento completo',
+        'Metas financeiras',
+        'Calculadoras FIRE e juros',
+        '10 mensagens de IA por dia no chat',
+        '3 análises de anomalias por mês',
+        '2 otimizações de carteira por mês',
+        '3 resumos inteligentes por mês',
+        'Exportação em CSV',
+      ])
+      expect(itensDe(premium)).toEqual([
+        'Tudo do Gratuito',
+        'Até 50 mensagens de IA por dia no chat',
+        'Até 30 análises de anomalias por mês',
+        'Até 100 otimizações de carteira por mês',
+        'Até 15 resumos inteligentes por mês',
+        'Exportação em PDF',
+        'Alertas de preço',
+      ])
+    })
+
+    it('não promete nada ilimitado', () => {
+      renderPage()
+      expect(screen.queryByText(/ilimitad/i)).toBeNull()
+    })
   })
 
   describe('regressão: preço fixo no frontend', () => {

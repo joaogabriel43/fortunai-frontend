@@ -6,7 +6,6 @@ import {
 } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import CheckIcon from '@mui/icons-material/Check'
-import CloseIcon from '@mui/icons-material/Close'
 import StarIcon from '@mui/icons-material/Star'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import usePlano from '../hooks/usePlano'
@@ -20,18 +19,25 @@ import {
 } from '../services/assinaturaService'
 
 const FEATURES_FREE = [
-  { texto: 'Orçamento ilimitado', incluido: true },
-  { texto: 'Metas financeiras', incluido: true },
-  { texto: 'Calculadoras FIRE e Juros', incluido: true },
-  { texto: '10 mensagens de IA por dia', incluido: true },
-  { texto: '3 análises de anomalias por mês', incluido: true },
-  { texto: 'Exportação PDF/CSV', incluido: false },
-  { texto: 'Alertas de preço', incluido: false },
-  { texto: 'Otimização Markowitz ilimitada', incluido: false },
-  { texto: 'Chat ilimitado', incluido: false },
+  'Orçamento completo',
+  'Metas financeiras',
+  'Calculadoras FIRE e juros',
+  '10 mensagens de IA por dia no chat',
+  '3 análises de anomalias por mês',
+  '2 otimizações de carteira por mês',
+  '3 resumos inteligentes por mês',
+  'Exportação em CSV',
 ]
 
-const FEATURES_PREMIUM = FEATURES_FREE.map(f => ({ ...f, incluido: true }))
+const FEATURES_PREMIUM = [
+  'Tudo do Gratuito',
+  'Até 50 mensagens de IA por dia no chat',
+  'Até 30 análises de anomalias por mês',
+  'Até 100 otimizações de carteira por mês',
+  'Até 15 resumos inteligentes por mês',
+  'Exportação em PDF',
+  'Alertas de preço',
+]
 
 const FAQ = [
   {
@@ -287,6 +293,22 @@ function BotoesAssinatura({ isPremium, ofertas, recarregar }) {
   )
 }
 
+const ListaRecursos = ({ itens }) => (
+  <List dense disablePadding>
+    {itens.map((texto) => (
+      <ListItem key={texto} sx={{ px: 0, py: 0.3 }}>
+        <ListItemIcon sx={{ minWidth: 28 }}>
+          <CheckIcon sx={{ fontSize: 16, color: 'success.main' }} />
+        </ListItemIcon>
+        <ListItemText
+          primary={texto}
+          primaryTypographyProps={{ variant: 'body2', sx: { color: 'text.primary' } }}
+        />
+      </ListItem>
+    ))}
+  </List>
+)
+
 const PlanoPage = () => {
   const { plano, isPremium, loading, erro: erroPlano, recarregar } = usePlano()
   const pagamentos = usePagamentosHabilitados()
@@ -372,25 +394,7 @@ const PlanoPage = () => {
             <Typography variant="h3" fontWeight={900} sx={{ color: 'text.primary', mb: 0.5 }}>Gratuito</Typography>
             <Typography variant="caption" color="text.secondary">Para sempre</Typography>
             <Divider sx={{ my: 2 }} />
-            <List dense disablePadding>
-              {FEATURES_FREE.map((f, i) => (
-                <ListItem key={i} sx={{ px: 0, py: 0.3 }}>
-                  <ListItemIcon sx={{ minWidth: 28 }}>
-                    {f.incluido
-                      ? <CheckIcon sx={{ fontSize: 16, color: 'success.main' }} />
-                      : <CloseIcon sx={{ fontSize: 16, color: 'text.disabled' }} />
-                    }
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={f.texto}
-                    primaryTypographyProps={{
-                      variant: 'body2',
-                      sx: { color: f.incluido ? 'text.primary' : 'text.disabled' },
-                    }}
-                  />
-                </ListItem>
-              ))}
-            </List>
+            <ListaRecursos itens={FEATURES_FREE} />
           </CardContent>
         </Card>
 
@@ -432,19 +436,7 @@ const PlanoPage = () => {
               ].filter(Boolean).join(' · ')}
             </Typography>
             <Divider sx={{ my: 2 }} />
-            <List dense disablePadding>
-              {FEATURES_PREMIUM.map((f, i) => (
-                <ListItem key={i} sx={{ px: 0, py: 0.3 }}>
-                  <ListItemIcon sx={{ minWidth: 28 }}>
-                    <CheckIcon sx={{ fontSize: 16, color: 'success.main' }} />
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={f.texto}
-                    primaryTypographyProps={{ variant: 'body2', sx: { color: 'text.primary' } }}
-                  />
-                </ListItem>
-              ))}
-            </List>
+            <ListaRecursos itens={FEATURES_PREMIUM} />
             {/* Sem saber o plano (carregando ou /plano/status falhou) não há botão de checkout:
                 um assinante Premium veria "Assinar". */}
             {(pagamentos === null || (liberado && loading)) && (

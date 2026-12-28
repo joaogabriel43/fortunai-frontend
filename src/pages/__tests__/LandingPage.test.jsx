@@ -38,6 +38,14 @@ describe('LandingPage — página pública de apresentação (ADR-039)', () => {
         expect(screen.getByText('Sim — o plano gratuito cobre orçamento, metas e acompanhamento da carteira, com limites de uso nas análises e na IA. O Premium aumenta esses limites e libera exportação em PDF e alertas de preço.')).toBeInTheDocument()
     })
 
+    describe('regressão: texto da faixa de números estoura a coluna em 375px', () => {
+        // jsdom não faz layout: o que dá para travar é a quebra que impede o estouro.
+        it.each(['35+', 'Acesso antecipado', 'Dados protegidos', 'R$ 0'])('"%s" pode quebrar dentro da coluna', (numero) => {
+            renderLanding()
+            expect(getComputedStyle(screen.getByText(numero)).overflowWrap).toBe('anywhere')
+        })
+    })
+
     it('expande siglas na primeira menção e mantém a copy de conformidade da main', () => {
         renderLanding()
 
