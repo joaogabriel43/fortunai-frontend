@@ -7,6 +7,13 @@ const api = axios.create({
     withCredentials: false,
 });
 
+const ORIGEM_DA_API = new URL(API_BASE_URL, window.location.origin).origin;
+
+// O JWT só vai para o nosso backend: uma URL absoluta (ou `//host`) de outra origem
+// sobrescreve o baseURL no axios e levaria o token junto.
+const ehNossoBackend = ({ url, baseURL }) =>
+    new URL(url ?? '', new URL(baseURL ?? '', window.location.origin)).origin === ORIGEM_DA_API;
+
 // Define default JSON headers for POST requests
 api.defaults.headers.post['Content-Type'] = 'application/json';
 
@@ -16,7 +23,8 @@ api.interceptors.request.use(async config => {
     // Recuperação de senha é pública: nunca leva o JWT de uma sessão antiga —
     // nem o do storage, nem o que o login gravou em defaults.headers.common e o
     // axios já fundiu em config.headers antes deste interceptor.
-    if (ehRotaDeRecuperacaoDeSenha(config.url)) {
+    // Outra origem: mesmo tratamento (o header padrão do login também sai).
+    if (ehRotaDeRecuperacaoDeSenha(config.url) || !ehNossoBackend(config)) {
         config.headers.delete('Authorization');
     } else if (token) {
         config.headers.Authorization = `Bearer ${token}`;
@@ -34,7 +42,8 @@ api.interceptors.request.use(async config => {
 api.interceptors.response.use(
     (response) => response,
     async (error) => {
-        if (!deveTentarRefresh(error)) {
+        // 401/403 de terceiro não diz nada sobre a nossa sessão: sem refresh e sem logout.
+        if (!deveTentarRefresh(error) || !ehNossoBackend(error.config)) {
             return Promise.reject(error);
         }
         error.config._retry = true;
