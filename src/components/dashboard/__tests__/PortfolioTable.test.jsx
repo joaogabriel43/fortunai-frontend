@@ -216,7 +216,7 @@ describe('PortfolioTable — agrupamento por tipo de ativo', () => {
     ]);
 
     expect(texto('portfolio-subtotal-valor-ACAO')).toBe('R$ 0,02');
-    expect(texto('portfolio-subtotal-lucro-ACAO')).toBe('R$ 0,02');
+    expect(texto('portfolio-subtotal-lucro-ACAO')).toBe('+R$ 0,02');
   });
 
   describe('regressão: meio centavo de prejuízo sumia do subtotal', () => {
