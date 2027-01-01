@@ -316,14 +316,13 @@ describe('Dashboard', () => {
     })
   })
 
-  // --- Teste 16 --- Composição é por ativo/ticker, nunca por classe de ativo
-  it('rotula a composição como distribuição por ativo', async () => {
+  // --- Teste 16 --- A seção agrupa por tipo de ativo (a rosca), nunca por "classe"
+  it('rotula a composição como "Composição por tipo"', async () => {
     setupApiMocks(api)
     renderDash()
 
-    await waitFor(() => {
-      expect(screen.getByText(/por ativo/i)).toBeInTheDocument()
-    })
+    expect(await screen.findByRole('heading', { name: 'Composição por tipo' })).toBeInTheDocument()
+    expect(screen.queryByText('Composição por ativo')).toBeNull()
     expect(screen.queryByText(/classe de ativo/i)).toBeNull()
   })
 
@@ -454,6 +453,51 @@ describe('Dashboard', () => {
       const acao = await screen.findByTestId('proxima-acao')
       expect(screen.getByText('Cadastre seus ativos')).toBeInTheDocument()
       expect(acao).toHaveAttribute('href', '/investimentos')
+    })
+  })
+
+  // ADR-074, decisão 7: posição sem câmbio fica fora do total, COM aviso.
+  describe('regressão: total parcial sem câmbio sem aviso no panorama', () => {
+    const semCambio = { ticker: 'SPY', tipoAtivo: 'EXTERIOR', moeda: 'USD', totalAtual: 100, totalAtualBrl: null }
+    // Intl usa espaço não separável entre "R$" e o número.
+    const texto = (el) => el.textContent.replace(/\s/g, ' ')
+    const totalInvestido = (panorama) =>
+      within(panorama).getAllByTestId('kpi-card').find((card) => card.textContent.includes('Total Investido'))
+
+    it('carteira só em dólar sem câmbio: avisa e o total investido fica sem elas', async () => {
+      setupApiMocks(api, { portfolio: [semCambio, { ...semCambio, ticker: 'PGX' }] })
+      renderDash()
+
+      const panorama = await screen.findByTestId('panorama')
+      expect(within(panorama).getByRole('status')).toHaveTextContent(
+        'Total Investido e Patrimônio estão incompletos: 2 ativos em moeda estrangeira ficaram de fora por falta de câmbio.',
+      )
+      expect(texto(totalInvestido(panorama))).toBe('Total InvestidoR$ 0,00')
+      expect(texto(panorama)).toContain('Patrimônio totalR$ 5.759,35')
+    })
+
+    it('carteira mista com parte sem câmbio: avisa e mostra o total parcial exato', async () => {
+      setupApiMocks(api, { portfolio: [...mockCarteira, semCambio] })
+      renderDash()
+
+      const panorama = await screen.findByTestId('panorama')
+      expect(within(panorama).getByRole('status')).toHaveTextContent(
+        'Total Investido e Patrimônio estão incompletos: 1 ativo em moeda estrangeira ficou de fora por falta de câmbio.',
+      )
+      // 605 + 234,80 + 169,90; o SPY sem câmbio não entra.
+      expect(texto(totalInvestido(panorama))).toBe('Total InvestidoR$ 1.009,70')
+      // 5.759,35 + 1.009,70
+      expect(texto(panorama)).toContain('Patrimônio totalR$ 6.769,05')
+    })
+
+    it('tudo com câmbio: sem aviso no panorama', async () => {
+      setupApiMocks(api, { portfolio: [...mockCarteira, { ...semCambio, totalAtualBrl: 550 }] })
+      renderDash()
+
+      const panorama = await screen.findByTestId('panorama')
+      expect(within(panorama).queryByRole('status')).toBeNull()
+      expect(within(panorama).queryByText(/estão incompletos/)).toBeNull()
+      expect(texto(totalInvestido(panorama))).toBe('Total InvestidoR$ 1.559,70')
     })
   })
 })

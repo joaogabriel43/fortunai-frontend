@@ -213,6 +213,44 @@ describe('useDashboardData', () => {
     })
   })
 
+  describe('regressão: total parcial sem câmbio sem aviso no panorama', () => {
+    const spy = { ticker: 'SPY', tipoAtivo: 'EXTERIOR', moeda: 'USD', totalAtual: 100, totalAtualBrl: null }
+    const petr = { ticker: 'PETR4', tipoAtivo: 'ACAO', moeda: 'BRL', totalAtual: 605, totalAtualBrl: 605 }
+    const comCarteira = (portfolio) => respostaDe({
+      summary: { contas: [{ saldoAtual: 1000 }] }, transacoes: [], portfolio, evolucao: [],
+    })
+
+    it('carteira só em dólar sem câmbio: conta as duas posições fora do total', async () => {
+      api.get.mockImplementation(comCarteira([spy, { ...spy, ticker: 'PGX' }]))
+
+      const { result } = renderHook(() => useDashboardData())
+      await waitFor(() => expect(result.current.loading).toBe(false))
+
+      expect(result.current.semCambio).toBe(2)
+      expect(result.current.totalInvestido).toBe(0)
+      expect(result.current.patrimonioTotal).toBe(1000)
+    })
+
+    it('carteira mista: conta só a posição sem câmbio', async () => {
+      api.get.mockImplementation(comCarteira([petr, spy, { ...spy, ticker: 'IVV', totalAtualBrl: 550 }]))
+
+      const { result } = renderHook(() => useDashboardData())
+      await waitFor(() => expect(result.current.loading).toBe(false))
+
+      expect(result.current.semCambio).toBe(1)
+      expect(result.current.totalInvestido).toBe(1155)
+    })
+
+    it('tudo com câmbio: nenhuma posição fora', async () => {
+      api.get.mockImplementation(comCarteira([petr, { ...spy, totalAtualBrl: 550 }]))
+
+      const { result } = renderHook(() => useDashboardData())
+      await waitFor(() => expect(result.current.loading).toBe(false))
+
+      expect(result.current.semCambio).toBe(0)
+    })
+  })
+
   it('carteira com corpo fora do contrato é fonte indisponível, não carteira vazia', async () => {
     api.get.mockImplementation(respostaDe({
       summary: { contas: [] }, transacoes: [], portfolio: { erro: 'x' }, evolucao: [],

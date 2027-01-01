@@ -125,10 +125,25 @@ describe('ComposicaoPorTipo', () => {
         expect(screen.queryByTestId('barra-outros')).not.toBeInTheDocument();
     });
 
-    it('sem posição com valor mostra o estado vazio', () => {
-        comTema(<ComposicaoPorTipo ativos={[{ ticker: 'ZERO3', tipoAtivo: 'ACAO', totalAtual: 0 }]} />);
+    it('sem nenhum ativo convida a adicionar', () => {
+        comTema(<ComposicaoPorTipo ativos={[]} />);
 
         expect(screen.getByText('Adicione ativos para ver sua composição')).toBeInTheDocument();
+        expect(screen.queryByTestId('composicao-por-tipo')).not.toBeInTheDocument();
+    });
+
+    it('posições valendo zero mostram mensagem neutra, não o convite para adicionar', () => {
+        comTema(
+            <ComposicaoPorTipo
+                ativos={[
+                    { ticker: 'ZERO3', tipoAtivo: 'ACAO', totalAtual: 0 },
+                    { ticker: 'NADA11', tipoAtivo: 'FUNDO_IMOBILIARIO', totalAtual: 0 },
+                ]}
+            />,
+        );
+
+        expect(screen.getByText('Suas posições não têm valor para exibir no gráfico agora.')).toBeInTheDocument();
+        expect(screen.queryByText('Adicione ativos para ver sua composição')).not.toBeInTheDocument();
         expect(screen.queryByTestId('composicao-por-tipo')).not.toBeInTheDocument();
     });
 });
