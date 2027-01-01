@@ -17,3 +17,16 @@ export function valorEmReais(ativo) {
   const numero = Number(bruto)
   return Number.isFinite(numero) ? numero : null
 }
+
+/**
+ * Quantas posições em moeda estrangeira ficaram fora dos totais em reais
+ * por falta de câmbio (ADR-074, decisão 7: fora da soma, com aviso).
+ * Regra única: o card de composição e o panorama do Painel leem daqui.
+ *
+ * @param {object[]|null} ativos
+ * @returns {number}
+ */
+export function contarSemCambio(ativos) {
+  if (!Array.isArray(ativos)) return 0
+  return ativos.filter((ativo) => (ativo?.moeda ?? 'BRL') !== 'BRL' && valorEmReais(ativo) === null).length
+}

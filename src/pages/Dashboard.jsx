@@ -87,6 +87,7 @@ const Dashboard = () => {
     falhaTotal,
     saldoAtual,
     totalInvestido,
+    semCambio,
     patrimonioTotal,
     entradasDoMes,
     despesasDoMes,
@@ -231,6 +232,7 @@ const Dashboard = () => {
         patrimonioTotal={patrimonioTotal}
         saldoAtual={saldoAtual}
         totalInvestido={totalInvestido}
+        semCambio={semCambio}
         proximaAcao={proximaAcao}
         onProximaAcao={recarregar}
         parcial={patrimonioTotal === null}

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import { prefixoMesCorrente } from '../utils/dateUtils'
-import { valorEmReais } from '../utils/valorEmReais'
+import { contarSemCambio, valorEmReais } from '../utils/valorEmReais'
 
 /**
  * Normaliza valor monetário vindo do backend.
@@ -33,6 +33,7 @@ const estadoInicial = {
   // null = fonte indisponível (diferente de zero financeiro real)
   saldoAtual: null,
   totalInvestido: null,
+  semCambio: 0,
   patrimonioTotal: null,
   entradasDoMes: null,
   despesasDoMes: null,
@@ -90,9 +91,12 @@ export function useDashboardData() {
       ? null
       : normalizarValor(contaPrincipal.saldoAtual)
 
+    // Posição sem câmbio fica fora da soma (ADR-074); `semCambio` diz quantas,
+    // para o panorama avisar que o total está incompleto.
     const totalInvestido = portfolioComposition === null
       ? null
       : portfolioComposition.reduce((acc, item) => acc + (valorEmReais(item) ?? 0), 0)
+    const semCambio = contarSemCambio(portfolioComposition)
 
     // Patrimônio só existe se as DUAS parcelas existem — somar com uma fonte
     // ausente produziria um número menor que o real, apresentado como verdade.
@@ -141,6 +145,7 @@ export function useDashboardData() {
       falhaTotal: Object.values(erros).every(Boolean),
       saldoAtual,
       totalInvestido,
+      semCambio,
       patrimonioTotal,
       entradasDoMes,
       despesasDoMes,

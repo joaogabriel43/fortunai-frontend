@@ -5,7 +5,7 @@
 // valores que o backend já calculou e deriva a fatia de cada um no
 // total exibido. Nenhuma métrica financeira nasce aqui.
 
-import { valorEmReais } from '../../utils/valorEmReais';
+import { contarSemCambio, valorEmReais } from '../../utils/valorEmReais';
 import { GRUPOS_ATIVO, GRUPO_OUTROS, grupoDoTipo } from '../../constants/gruposAtivo';
 
 export const LIMITE_MAIORES = 10;
@@ -67,6 +67,6 @@ export function montarComposicao(ativos) {
         maiores: posicoes.slice(0, LIMITE_MAIORES).map(linha),
         demais: resto.map(linha),
         totalDemais: fatia(somar(resto)),
-        semCambio: lista.filter((ativo) => (ativo?.moeda ?? 'BRL') !== 'BRL' && valorEmReais(ativo) === null).length,
+        semCambio: contarSemCambio(lista),
     };
 }
