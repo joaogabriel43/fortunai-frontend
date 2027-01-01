@@ -130,7 +130,7 @@ export default function AssinaturaStatus({ onSuccess }) {
     return (
       <Box>
         <Typography variant="body2" color="text.secondary" sx={{ mb: '16px' }}>
-          Você está no plano Gratuito. Assine o Premium para liberar todos os recursos.
+          Você está no plano Gratuito. O Premium aumenta os limites de uso e libera exportação em PDF e alertas de preço.
         </Typography>
         <Button variant="contained" component={RouterLink} to="/plano" sx={{ textTransform: 'none' }}>
           Ver planos

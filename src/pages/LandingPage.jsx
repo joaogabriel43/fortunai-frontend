@@ -55,7 +55,7 @@ const PASSOS = [
 ];
 
 const FAQ = [
-    { p: 'O Pondero é gratuito?', r: 'Sim — o plano gratuito cobre o essencial do orçamento e dos investimentos. Recursos avançados (como análises exclusivas) fazem parte do plano Premium.' },
+    { p: 'O Pondero é gratuito?', r: 'Sim — o plano gratuito cobre orçamento, metas e acompanhamento da carteira, com limites de uso nas análises e na IA. O Premium aumenta esses limites e libera exportação em PDF e alertas de preço.' },
     { p: 'Preciso informar dados do meu banco ou cartão?', r: 'Não. Você lança pelo chat, importa extratos CSV/OFX ou escaneia notas fiscais. Os cartões do orçamento são 100% virtuais — nunca pedimos número real, CVV ou validade.' },
     { p: 'Meus dados estão seguros?', r: 'Senhas com bcrypt, sessão com tokens rotativos de curta duração, consentimento LGPD explícito e exclusão total da conta quando você quiser.' },
     { p: 'Como a IA participa da experiência?', r: 'A IA ajuda a interpretar registros em linguagem natural e a organizar informações. Análises, simulações e cálculos financeiros seguem regras determinísticas do sistema, mantendo você no controle das decisões.' },
