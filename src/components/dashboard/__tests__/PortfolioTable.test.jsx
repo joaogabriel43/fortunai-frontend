@@ -190,7 +190,8 @@ describe('PortfolioTable — agrupamento por tipo de ativo', () => {
     expect(screen.getByTestId('portfolio-subtotal-lucro-ACAO')).toHaveStyle({
       color: 'var(--fa-palette-statusText-negative)',
     });
-    expect(texto('portfolio-subtotal-lucro-CRIPTOMOEDA')).toBe('R$ 100,00');
+    // Positivo leva "+": o sentido não depende só da cor.
+    expect(texto('portfolio-subtotal-lucro-CRIPTOMOEDA')).toBe('+R$ 100,00');
     expect(screen.getByTestId('portfolio-subtotal-lucro-CRIPTOMOEDA')).toHaveStyle({
       color: 'var(--fa-palette-statusText-positive)',
     });
@@ -203,7 +204,7 @@ describe('PortfolioTable — agrupamento por tipo de ativo', () => {
     ]);
 
     expect(texto('portfolio-subtotal-valor-ACAO')).toBe('R$ 0,30');
-    expect(texto('portfolio-subtotal-lucro-ACAO')).toBe('R$ 0,30');
+    expect(texto('portfolio-subtotal-lucro-ACAO')).toBe('+R$ 0,30');
   });
 
   it('subtotal soma os centavos já arredondados de cada linha (0,005 + 0,005 = 0,02)', async () => {
@@ -215,7 +216,7 @@ describe('PortfolioTable — agrupamento por tipo de ativo', () => {
     ]);
 
     expect(texto('portfolio-subtotal-valor-ACAO')).toBe('R$ 0,02');
-    expect(texto('portfolio-subtotal-lucro-ACAO')).toBe('R$ 0,02');
+    expect(texto('portfolio-subtotal-lucro-ACAO')).toBe('+R$ 0,02');
   });
 
   describe('regressão: meio centavo de prejuízo sumia do subtotal', () => {

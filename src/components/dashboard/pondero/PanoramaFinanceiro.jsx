@@ -62,6 +62,7 @@ export default function PanoramaFinanceiro({
   patrimonioTotal,
   saldoAtual,
   totalInvestido,
+  semCambio = 0,
   proximaAcao,
   onProximaAcao,
   parcial,
@@ -165,6 +166,17 @@ export default function PanoramaFinanceiro({
           {parcial && (
             <Typography sx={{ fontSize: 12.5, color: 'panorama.muted', mt: '6px' }}>
               Uma das fontes não respondeu — o total só aparece com as duas parcelas.
+            </Typography>
+          )}
+          {/* ADR-074: posição sem câmbio fica fora da soma, com aviso. Mesmo
+              `role="status"` do aviso do card de composição. */}
+          {semCambio > 0 && (
+            <Typography role="status" sx={{ fontSize: 12.5, color: 'panorama.muted', mt: '6px' }}>
+              Total Investido e Patrimônio estão incompletos:{' '}
+              {semCambio === 1
+                ? '1 ativo em moeda estrangeira ficou'
+                : `${semCambio} ativos em moeda estrangeira ficaram`}{' '}
+              de fora por falta de câmbio.
             </Typography>
           )}
 
