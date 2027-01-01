@@ -77,7 +77,9 @@ const mockEvolucaoSaldo = [
 function setupApiMocks(api, overrides = {}) {
   api.get.mockImplementation((url) => {
     if (url === '/dashboard/summary')
-      return Promise.resolve({ data: overrides.summary ?? mockSummary })
+      return overrides.falhaSummary
+        ? Promise.reject(new Error('summary fora do ar'))
+        : Promise.resolve({ data: overrides.summary ?? mockSummary })
     if (url.startsWith('/orcamento/transacoes/')) {
       // `falhaTransacoes` simula a fonte de transações fora do ar sem derrubar
       // as outras três — o outro lado do cenário de erro PARCIAL.
@@ -498,6 +500,68 @@ describe('Dashboard', () => {
       expect(within(panorama).queryByRole('status')).toBeNull()
       expect(within(panorama).queryByText(/estão incompletos/)).toBeNull()
       expect(texto(totalInvestido(panorama))).toBe('Total InvestidoR$ 1.559,70')
+    })
+  })
+
+  describe('regressão: aviso sem câmbio lido duas vezes / texto com resumo fora do ar', () => {
+    const semCambio = { ticker: 'SPY', tipoAtivo: 'EXTERIOR', moeda: 'USD', totalAtual: 100, totalAtualBrl: null }
+    const regioesVivas = () =>
+      [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')]
+        .filter((el) => el.textContent.includes('câmbio'))
+        .map((el) => el.textContent)
+
+    it('no Painel os dois avisos aparecem, mas só o do panorama é anunciado', async () => {
+      setupApiMocks(api, { portfolio: [...mockCarteira, semCambio] })
+      renderDash()
+
+      const panorama = await screen.findByTestId('panorama')
+      const doPanorama =
+        'Total Investido e Patrimônio estão incompletos: 1 ativo em moeda estrangeira ficou de fora por falta de câmbio.'
+      expect(within(panorama).getByText(/estão incompletos/)).toBeVisible()
+      expect(
+        screen.getByText(/ficou fora do total: câmbio indisponível no momento\./),
+      ).toBeVisible()
+      expect(regioesVivas()).toEqual([doPanorama])
+    })
+
+    it.each([
+      [
+        [semCambio],
+        'Total Investido está incompleto: 1 ativo em moeda estrangeira ficou de fora por falta de câmbio.',
+      ],
+      [
+        [semCambio, { ...semCambio, ticker: 'PGX' }],
+        'Total Investido está incompleto: 2 ativos em moeda estrangeira ficaram de fora por falta de câmbio.',
+      ],
+    ])('resumo fora do ar: o aviso cita só o Total Investido (%#)', async (semBrl, esperado) => {
+      setupApiMocks(api, { falhaSummary: true, portfolio: [...mockCarteira, ...semBrl] })
+      renderDash()
+
+      const panorama = await screen.findByTestId('panorama')
+      const aviso = within(panorama).getByRole('status')
+      expect(aviso.textContent).toBe(esperado)
+      expect(aviso.textContent).not.toContain('Patrimônio')
+    })
+
+    // Resumo 200 sem conta: o Patrimônio também é "—", então não pode ser citado.
+    it('resumo sem conta: o aviso cita só o Total Investido', async () => {
+      setupApiMocks(api, { summary: { contas: [] }, portfolio: [semCambio] })
+      renderDash()
+
+      const panorama = await screen.findByTestId('panorama')
+      expect(within(panorama).getByRole('status').textContent).toBe(
+        'Total Investido está incompleto: 1 ativo em moeda estrangeira ficou de fora por falta de câmbio.',
+      )
+    })
+
+    it('resumo no ar: o texto continua o mesmo', async () => {
+      setupApiMocks(api, { portfolio: [semCambio] })
+      renderDash()
+
+      const panorama = await screen.findByTestId('panorama')
+      expect(within(panorama).getByRole('status').textContent).toBe(
+        'Total Investido e Patrimônio estão incompletos: 1 ativo em moeda estrangeira ficou de fora por falta de câmbio.',
+      )
     })
   })
 })

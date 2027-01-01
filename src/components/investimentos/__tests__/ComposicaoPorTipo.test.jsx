@@ -205,3 +205,16 @@ describe('AlocacaoAtivosChart (Investimentos)', () => {
         await waitFor(() => expect(screen.getByText('Adicione ativos para ver sua composição')).toBeInTheDocument());
     });
 });
+
+describe('regressão: aviso sem câmbio lido duas vezes / texto com resumo fora do ar', () => {
+    it('em Investimentos o aviso do card continua sendo região viva', async () => {
+        const spy = { ticker: 'SPY', tipoAtivo: 'EXTERIOR', moeda: 'USD', totalAtual: 100, totalAtualBrl: null };
+        api.get.mockResolvedValue({ data: [...carteira, spy] });
+
+        comTema(<AlocacaoAtivosChart />);
+
+        expect((await screen.findByRole('status')).textContent).toBe(
+            '1 ativo em moeda estrangeira ficou fora do total: câmbio indisponível no momento.',
+        );
+    });
+});
