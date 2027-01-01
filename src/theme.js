@@ -105,6 +105,18 @@ const palettes = {
     chartGrid: 'rgba(25,55,47,0.10)',
 
     series: ['#285F50', '#5F8F9A', '#D49A69', '#5E8138', '#8C6BA0'],
+    // Cor por TIPO de ativo (identidade, nao estado): a cor segue o tipo,
+    // nunca a posicao na lista. themeContrast.test.js confere, nos dois
+    // temas, que cada cor tem >= 3:1 contra a superficie do card e que as
+    // seis cores sao distintas.
+    tipoAtivo: {
+      ACAO: '#0BA589',
+      FUNDO_IMOBILIARIO: '#CC7B4B',
+      RENDA_FIXA: '#0749AC',
+      EXTERIOR: '#C26CE5',
+      CRIPTOMOEDA: '#7F2771',
+      OUTROS: '#626764',
+    },
   },
   dark: {
     bg: '#09100E',
@@ -158,6 +170,14 @@ const palettes = {
     chartGrid: 'rgba(255,255,255,0.07)',
 
     series: ['#B8D979', '#5F8F9A', '#D49A69', '#76A968', '#B39BC8'],
+    tipoAtivo: {
+      ACAO: '#179E69',
+      FUNDO_IMOBILIARIO: '#BC5806',
+      RENDA_FIXA: '#175FD2',
+      EXTERIOR: '#9579FE',
+      CRIPTOMOEDA: '#E05AAE',
+      OUTROS: '#646966',
+    },
   },
 };
 
@@ -251,6 +271,7 @@ export function createAppTheme(mode = 'dark') {
       chart: { grid: c.chartGrid },
       elevation: { low: c.shadowLow, high: c.shadowHigh },
       series: c.series,
+      tipoAtivo: c.tipoAtivo,
     },
 
     // base 4px: theme.spacing(1) === 4px → space tokens mapeiam 1:1

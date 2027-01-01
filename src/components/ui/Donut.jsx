@@ -13,6 +13,8 @@ import { useMountTween } from './RingGauge';
  * @property {number} [size=160]
  * @property {number} [thickness=20]
  * @property {number} [gap=4]        px gap between slices
+ * @property {'round'|'butt'} [linecap='round']  'butt' mantém o tamanho exato da fatia: a ponta
+ *   redonda avança meia espessura sobre a vizinha e engorda fatias pequenas
  * @property {string} [bg]           background track color
  * @property {boolean} [animate=true]
  * @property {React.ReactNode} [children] centered content (e.g. total)
@@ -28,6 +30,7 @@ export default function Donut({
   size = 160,
   thickness = 20,
   gap = 4,
+  linecap = 'round',
   bg = 'var(--c-line)',
   animate = true,
   children,
@@ -55,7 +58,7 @@ export default function Donut({
               fill="none"
               stroke={s.color}
               strokeWidth={thickness}
-              strokeLinecap="round"
+              strokeLinecap={linecap}
               strokeDasharray={`${shown} ${circ}`}
               strokeDashoffset={offset}
               style={{ transition: 'stroke-dasharray .9s cubic-bezier(.22,.7,.3,1)' }}

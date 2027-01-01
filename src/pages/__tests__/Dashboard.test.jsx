@@ -59,10 +59,10 @@ const mockTransacoes = [
   { id: 't5', descricao: 'Uber',     valor: { quantia: 32.00  }, categoria: 'Transporte',  data: '2026-03-13', tipo: 'DEBIT' },
 ]
 
-const mockPortfolioComposition = [
-  { name: 'PETR4',  value: 605.00 },
-  { name: 'ITSA4',  value: 234.80 },
-  { name: 'HSML11', value: 169.90 },
+const mockCarteira = [
+  { ticker: 'PETR4', tipoAtivo: 'ACAO', moeda: 'BRL', totalAtual: 605.00, totalAtualBrl: 605.00 },
+  { ticker: 'ITSA4', tipoAtivo: 'ACAO', moeda: 'BRL', totalAtual: 234.80, totalAtualBrl: 234.80 },
+  { ticker: 'HSML11', tipoAtivo: 'FUNDO_IMOBILIARIO', moeda: 'BRL', totalAtual: 169.90, totalAtualBrl: 169.90 },
 ]
 
 const mockEvolucaoSaldo = [
@@ -85,12 +85,12 @@ function setupApiMocks(api, overrides = {}) {
         ? Promise.reject(new Error('transacoes fora do ar'))
         : Promise.resolve({ data: overrides.transacoes ?? mockTransacoes })
     }
-    if (url === '/dashboard/portfolio-composition') {
+    if (url.startsWith('/investimentos/dashboard/')) {
       // `falhaPortfolio` simula a fonte de portfólio indisponível sem derrubar
       // as outras três — cenário de erro PARCIAL.
       return overrides.falhaPortfolio
         ? Promise.reject(new Error('portfolio fora do ar'))
-        : Promise.resolve({ data: overrides.portfolio ?? mockPortfolioComposition })
+        : Promise.resolve({ data: overrides.portfolio ?? mockCarteira })
     }
     if (url.startsWith('/orcamento/evolucao-saldo/'))
       return Promise.resolve({ data: overrides.evolucao ?? mockEvolucaoSaldo })
@@ -123,7 +123,8 @@ describe('Dashboard', () => {
     expect(screen.getByText(/R\$\s*5\.759,35/)).toBeInTheDocument()
     expect(screen.getByText('Total Investido')).toBeInTheDocument()
     // 605 + 234.80 + 169.90 = 1009.70
-    expect(screen.getByText(/R\$\s*1\.009,70/)).toBeInTheDocument()
+    // O mesmo total no panorama e no fecho da composição: as duas leituras usam a mesma carteira.
+    expect(screen.getAllByText(/R\$\s*1\.009,70/)).toHaveLength(2)
     expect(screen.getAllByTestId('kpi-card').length).toBeGreaterThanOrEqual(1)
   })
 
@@ -315,14 +316,13 @@ describe('Dashboard', () => {
     })
   })
 
-  // --- Teste 16 --- Composição é por ativo/ticker, nunca por classe de ativo
-  it('rotula a composição como distribuição por ativo', async () => {
+  // --- Teste 16 --- A seção agrupa por tipo de ativo (a rosca), nunca por "classe"
+  it('rotula a composição como "Composição por tipo"', async () => {
     setupApiMocks(api)
     renderDash()
 
-    await waitFor(() => {
-      expect(screen.getByText(/por ativo/i)).toBeInTheDocument()
-    })
+    expect(await screen.findByRole('heading', { name: 'Composição por tipo' })).toBeInTheDocument()
+    expect(screen.queryByText('Composição por ativo')).toBeNull()
     expect(screen.queryByText(/classe de ativo/i)).toBeNull()
   })
 
@@ -373,7 +373,7 @@ describe('Dashboard', () => {
     api.get.mockImplementation((url) => {
       if (url === '/dashboard/summary') return Promise.reject(new Error('summary fora do ar'))
       if (url.startsWith('/orcamento/transacoes/')) return Promise.resolve({ data: mockTransacoes })
-      if (url === '/dashboard/portfolio-composition') return Promise.resolve({ data: mockPortfolioComposition })
+      if (url.startsWith('/investimentos/dashboard/')) return Promise.resolve({ data: mockCarteira })
       if (url.startsWith('/orcamento/evolucao-saldo/')) return Promise.resolve({ data: mockEvolucaoSaldo })
       return Promise.resolve({ data: {} })
     })
@@ -407,7 +407,7 @@ describe('Dashboard', () => {
   // --- Regressão: fonte indisponível NUNCA pode virar "vazio confirmado" ---
   describe('regressão: próxima ação trata fonte indisponível como vazia', () => {
     const chamadasPortfolio = () =>
-      api.get.mock.calls.filter(([url]) => url === '/dashboard/portfolio-composition').length
+      api.get.mock.calls.filter(([url]) => url.startsWith('/investimentos/dashboard/')).length
 
     it('falha na carteira não sugere "Cadastre seus ativos" e oferece nova tentativa que recarrega', async () => {
       setupApiMocks(api, { falhaPortfolio: true })
@@ -453,6 +453,51 @@ describe('Dashboard', () => {
       const acao = await screen.findByTestId('proxima-acao')
       expect(screen.getByText('Cadastre seus ativos')).toBeInTheDocument()
       expect(acao).toHaveAttribute('href', '/investimentos')
+    })
+  })
+
+  // ADR-074, decisão 7: posição sem câmbio fica fora do total, COM aviso.
+  describe('regressão: total parcial sem câmbio sem aviso no panorama', () => {
+    const semCambio = { ticker: 'SPY', tipoAtivo: 'EXTERIOR', moeda: 'USD', totalAtual: 100, totalAtualBrl: null }
+    // Intl usa espaço não separável entre "R$" e o número.
+    const texto = (el) => el.textContent.replace(/\s/g, ' ')
+    const totalInvestido = (panorama) =>
+      within(panorama).getAllByTestId('kpi-card').find((card) => card.textContent.includes('Total Investido'))
+
+    it('carteira só em dólar sem câmbio: avisa e o total investido fica sem elas', async () => {
+      setupApiMocks(api, { portfolio: [semCambio, { ...semCambio, ticker: 'PGX' }] })
+      renderDash()
+
+      const panorama = await screen.findByTestId('panorama')
+      expect(within(panorama).getByRole('status')).toHaveTextContent(
+        'Total Investido e Patrimônio estão incompletos: 2 ativos em moeda estrangeira ficaram de fora por falta de câmbio.',
+      )
+      expect(texto(totalInvestido(panorama))).toBe('Total InvestidoR$ 0,00')
+      expect(texto(panorama)).toContain('Patrimônio totalR$ 5.759,35')
+    })
+
+    it('carteira mista com parte sem câmbio: avisa e mostra o total parcial exato', async () => {
+      setupApiMocks(api, { portfolio: [...mockCarteira, semCambio] })
+      renderDash()
+
+      const panorama = await screen.findByTestId('panorama')
+      expect(within(panorama).getByRole('status')).toHaveTextContent(
+        'Total Investido e Patrimônio estão incompletos: 1 ativo em moeda estrangeira ficou de fora por falta de câmbio.',
+      )
+      // 605 + 234,80 + 169,90; o SPY sem câmbio não entra.
+      expect(texto(totalInvestido(panorama))).toBe('Total InvestidoR$ 1.009,70')
+      // 5.759,35 + 1.009,70
+      expect(texto(panorama)).toContain('Patrimônio totalR$ 6.769,05')
+    })
+
+    it('tudo com câmbio: sem aviso no panorama', async () => {
+      setupApiMocks(api, { portfolio: [...mockCarteira, { ...semCambio, totalAtualBrl: 550 }] })
+      renderDash()
+
+      const panorama = await screen.findByTestId('panorama')
+      expect(within(panorama).queryByRole('status')).toBeNull()
+      expect(within(panorama).queryByText(/estão incompletos/)).toBeNull()
+      expect(texto(totalInvestido(panorama))).toBe('Total InvestidoR$ 1.559,70')
     })
   })
 })

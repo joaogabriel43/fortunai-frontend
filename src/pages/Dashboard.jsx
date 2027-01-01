@@ -9,7 +9,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useDashboardData } from '../hooks/useDashboardData'
 import { formatBRL } from '../components/ui'
 import TransactionList from '../components/dashboard/TransactionList'
-import ComposicaoCard from '../components/dashboard/ComposicaoCard'
+import ComposicaoPorTipo from '../components/investimentos/ComposicaoPorTipo'
 import SaldoLineChart from '../components/dashboard/SaldoLineChart'
 import EmptyState from '../components/dashboard/EmptyState'
 import DashboardSkeleton from '../components/dashboard/DashboardSkeleton'
@@ -87,6 +87,7 @@ const Dashboard = () => {
     falhaTotal,
     saldoAtual,
     totalInvestido,
+    semCambio,
     patrimonioTotal,
     entradasDoMes,
     despesasDoMes,
@@ -231,6 +232,7 @@ const Dashboard = () => {
         patrimonioTotal={patrimonioTotal}
         saldoAtual={saldoAtual}
         totalInvestido={totalInvestido}
+        semCambio={semCambio}
         proximaAcao={proximaAcao}
         onProximaAcao={recarregar}
         parcial={patrimonioTotal === null}
@@ -292,7 +294,7 @@ const Dashboard = () => {
         )}
       </Box>
 
-      {/* 4. Composição por ativo + saúde financeira ------------------------ */}
+      {/* 4. Composição por tipo + saúde financeira ------------------------- */}
       <Box
         sx={{
           ...secaoSx,
@@ -305,8 +307,8 @@ const Dashboard = () => {
         <Box component="section" aria-labelledby="secao-composicao">
           <SectionHead
             id="secao-composicao"
-            titulo="Composição por ativo"
-            descricao="Distribuição da carteira por ticker, posição a posição"
+            titulo="Composição por tipo"
+            descricao="Por tipo de ativo e as maiores posições, ticker a ticker"
           />
           <Paper sx={painelSx}>
             {erros.portfolio ? (
@@ -315,7 +317,7 @@ const Dashboard = () => {
                 onTentarNovamente={recarregar}
               />
             ) : listaComposicao.length > 0 ? (
-              <ComposicaoCard data={listaComposicao} totalInvestido={totalInvestido ?? undefined} />
+              <ComposicaoPorTipo ativos={listaComposicao} />
             ) : (
               <EmptyState compact mensagem="Adicione ativos para ver sua composição" icone={PieChartIcon} />
             )}
