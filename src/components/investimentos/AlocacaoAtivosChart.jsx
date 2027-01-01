@@ -1,93 +1,44 @@
-import React, { useState, useEffect } from 'react';
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
+import { useState, useEffect } from 'react';
+import { Skeleton, Typography } from '@mui/material';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 import { logErroSeguro } from '../../utils/apiErrorUtils';
-import { Box, Typography } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
+import ComposicaoPorTipo from './ComposicaoPorTipo';
 
-const formatBRL = (value) =>
-    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value || 0);
-
+// Busca a carteira (a mesma fonte da tabela "Meu Portfólio") e entrega os
+// ativos ao componente de composição. O título do card é desenhado pela página.
 const AlocacaoAtivosChart = ({ refreshKey = 0 }) => {
-    const theme = useTheme();
-    const COLORS = theme.palette.series;
-    const [data, setData] = useState([]);
     const { user } = useAuth();
+    const [ativos, setAtivos] = useState(null);
+    const [erro, setErro] = useState(false);
 
     useEffect(() => {
         if (!user || !user.id) return;
-        api.get(`/investimentos/alocacao/${user.id}`)
+        api.get(`/investimentos/dashboard/${user.id}`)
             .then((response) => {
-                const formatted = (response.data || []).map((item) => ({ name: item.tipo, value: item.valorTotal }));
-                setData(formatted);
+                setAtivos(Array.isArray(response.data) ? response.data : []);
+                setErro(false);
             })
-            .catch((err) => logErroSeguro('Falha ao carregar alocação de ativos', err));
+            .catch((err) => {
+                logErroSeguro('Falha ao carregar a composição da carteira', err);
+                setErro(true);
+            });
     }, [user, refreshKey]);
 
-    return (
-        <Box>
-            {data && data.length > 1 ? (
-                <>
-                    <Box sx={{ width: '100%', height: 220 }}>
-                        <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                                <Pie
-                                    data={data}
-                                    dataKey="value"
-                                    nameKey="name"
-                                    cx="50%"
-                                    cy="50%"
-                                    innerRadius={55}
-                                    outerRadius={85}
-                                >
-                                    {data.map((entry, index) => (
-                                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                                    ))}
-                                </Pie>
-                                <Tooltip
-                                    formatter={(value) => formatBRL(value)}
-                                    contentStyle={{
-                                        background: theme.palette.surfaces.raised,
-                                        border: `1px solid ${theme.palette.lines.strong}`,
-                                        borderRadius: 8,
-                                    }}
-                                    labelStyle={{ color: theme.palette.text.primary }}
-                                    itemStyle={{ color: theme.palette.text.primary }}
-                                />
-                            </PieChart>
-                        </ResponsiveContainer>
-                    </Box>
+    if (erro) {
+        return (
+            <Typography variant="body2" role="alert" sx={{ color: 'statusText.negative' }}>
+                Não foi possível carregar a composição da carteira.
+            </Typography>
+        );
+    }
 
-                    {/* CSS legend below the chart */}
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 2 }}>
-                        {data.map((entry, index) => (
-                            <Box key={entry.name} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                                <Box
-                                    sx={{
-                                        width: 10,
-                                        height: 10,
-                                        borderRadius: '50%',
-                                        bgcolor: COLORS[index % COLORS.length],
-                                        flexShrink: 0,
-                                    }}
-                                />
-                                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                                    {entry.name} — {formatBRL(entry.value)}
-                                </Typography>
-                            </Box>
-                        ))}
-                    </Box>
-                </>
-            ) : (
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 220 }}>
-                    <Typography variant="body2" color="text.secondary" textAlign="center">
-                        Adicione pelo menos dois tipos de ativos diferentes para ver o gráfico de alocação.
-                    </Typography>
-                </Box>
-            )}
-        </Box>
-    );
+    // Dado anterior permanece na tela durante o refetch; o skeleton é só da primeira carga.
+    if (ativos === null) {
+        return <Skeleton variant="rounded" height={220} data-testid="composicao-carregando" />;
+    }
+
+    return <ComposicaoPorTipo ativos={ativos} />;
 };
 
 export default AlocacaoAtivosChart;

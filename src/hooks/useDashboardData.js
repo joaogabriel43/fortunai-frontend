@@ -38,6 +38,7 @@ const estadoInicial = {
   maiorGastoDoMes: null,
   transacoes: [],
   portfolioComposition: null,
+  tiposIndisponiveis: false,
   evolucaoSaldo: null,
   usuarioId: null,
 }
@@ -49,11 +50,12 @@ export function useDashboardData() {
   const fetchData = useCallback(async (usuarioId) => {
     setState((prev) => ({ ...prev, loading: true }))
 
-    const [summaryRes, transacoesRes, portfolioRes, evolucaoRes] = await Promise.allSettled([
+    const [summaryRes, transacoesRes, portfolioRes, evolucaoRes, carteiraRes] = await Promise.allSettled([
       api.get('/dashboard/summary'),
       api.get(`/orcamento/transacoes/${usuarioId}`),
       api.get('/dashboard/portfolio-composition'),
       api.get(`/orcamento/evolucao-saldo/${usuarioId}`),
+      api.get(`/investimentos/dashboard/${usuarioId}`),
     ])
 
     const erros = {
@@ -71,8 +73,19 @@ export function useDashboardData() {
       ? transacoesRes.value.data
       : null
     const transacoes = transacoesBrutas ?? []
+    // A carteira entra só para dizer o tipo de cada ticker (a composição não o
+    // traz). Falha ou corpo fora do contrato -> `tiposIndisponiveis`: o painel
+    // esconde a leitura por tipo em vez de afirmar "100% Outros" como fato.
+    const tiposIndisponiveis = carteiraRes.status !== 'fulfilled' || !Array.isArray(carteiraRes.value?.data)
+    const tipoPorTicker = new Map(
+      tiposIndisponiveis ? [] : carteiraRes.value.data.map((ativo) => [ativo?.ticker, ativo?.tipoAtivo]),
+    )
     const portfolioComposition = portfolioRes.status === 'fulfilled' && Array.isArray(portfolioRes.value?.data)
-      ? portfolioRes.value.data.map((item) => ({ ...item, value: normalizarValor(item?.value) }))
+      ? portfolioRes.value.data.map((item) => ({
+          ...item,
+          value: normalizarValor(item?.value),
+          tipoAtivo: tipoPorTicker.get(item?.name),
+        }))
       : null
     const evolucaoSaldo = evolucaoRes.status === 'fulfilled' && Array.isArray(evolucaoRes.value?.data)
       ? evolucaoRes.value.data
@@ -144,6 +157,7 @@ export function useDashboardData() {
       maiorGastoDoMes,
       transacoes: transacoesBrutas === null ? null : ultimas,
       portfolioComposition,
+      tiposIndisponiveis,
       evolucaoSaldo,
       usuarioId,
     })
