@@ -90,9 +90,9 @@ function LinhaAtivo({ ativo, escala }) {
     );
 }
 
-function AvisoSemCambio({ quantidade }) {
+function AvisoSemCambio({ quantidade, anunciar }) {
     return (
-        <Typography variant="body2" role="status" sx={{ gridColumn: '1 / -1', color: 'text.secondary' }}>
+        <Typography variant="body2" role={anunciar ? 'status' : undefined} sx={{ gridColumn: '1 / -1', color: 'text.secondary' }}>
             {contarAtivos(quantidade)} em moeda estrangeira {quantidade === 1 ? 'ficou' : 'ficaram'} fora do total:
             câmbio indisponível no momento.
         </Typography>
@@ -100,9 +100,11 @@ function AvisoSemCambio({ quantidade }) {
 }
 
 /**
- * @param {{ ativos: object[] }} props  itens de `GET /investimentos/dashboard/{id}`
+ * @param {{ ativos: object[], anunciarSemCambio?: boolean }} props
+ *   `ativos`: itens de `GET /investimentos/dashboard/{id}`. `anunciarSemCambio`:
+ *   `false` quando a tela já anuncia a falta de câmbio (Painel).
  */
-export default function ComposicaoPorTipo({ ativos }) {
+export default function ComposicaoPorTipo({ ativos, anunciarSemCambio = true }) {
     const theme = useTheme();
     const [expandido, setExpandido] = useState(false);
     const idTitulo = useId();
@@ -110,7 +112,7 @@ export default function ComposicaoPorTipo({ ativos }) {
     const { total, tipos, maiores, demais, totalDemais, semCambio } = montarComposicao(ativos);
 
     if (total <= 0) {
-        if (semCambio > 0) return <AvisoSemCambio quantidade={semCambio} />;
+        if (semCambio > 0) return <AvisoSemCambio quantidade={semCambio} anunciar={anunciarSemCambio} />;
         // Carteira com posições, todas valendo zero: não é carteira vazia.
         return (
             <Typography variant="body2" sx={{ color: 'text.secondary' }}>
@@ -135,7 +137,7 @@ export default function ComposicaoPorTipo({ ativos }) {
                 alignItems: 'start',
             }}
         >
-            {semCambio > 0 && <AvisoSemCambio quantidade={semCambio} />}
+            {semCambio > 0 && <AvisoSemCambio quantidade={semCambio} anunciar={anunciarSemCambio} />}
 
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px', minWidth: 0 }}>
                 {/* `stroke` do SVG não aceita var(): a rosca usa a cor resolvida do tema. */}
