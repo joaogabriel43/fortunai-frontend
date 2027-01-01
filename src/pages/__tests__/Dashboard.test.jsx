@@ -59,10 +59,10 @@ const mockTransacoes = [
   { id: 't5', descricao: 'Uber',     valor: { quantia: 32.00  }, categoria: 'Transporte',  data: '2026-03-13', tipo: 'DEBIT' },
 ]
 
-const mockPortfolioComposition = [
-  { name: 'PETR4',  value: 605.00 },
-  { name: 'ITSA4',  value: 234.80 },
-  { name: 'HSML11', value: 169.90 },
+const mockCarteira = [
+  { ticker: 'PETR4', tipoAtivo: 'ACAO', moeda: 'BRL', totalAtual: 605.00, totalAtualBrl: 605.00 },
+  { ticker: 'ITSA4', tipoAtivo: 'ACAO', moeda: 'BRL', totalAtual: 234.80, totalAtualBrl: 234.80 },
+  { ticker: 'HSML11', tipoAtivo: 'FUNDO_IMOBILIARIO', moeda: 'BRL', totalAtual: 169.90, totalAtualBrl: 169.90 },
 ]
 
 const mockEvolucaoSaldo = [
@@ -85,12 +85,12 @@ function setupApiMocks(api, overrides = {}) {
         ? Promise.reject(new Error('transacoes fora do ar'))
         : Promise.resolve({ data: overrides.transacoes ?? mockTransacoes })
     }
-    if (url === '/dashboard/portfolio-composition') {
+    if (url.startsWith('/investimentos/dashboard/')) {
       // `falhaPortfolio` simula a fonte de portfólio indisponível sem derrubar
       // as outras três — cenário de erro PARCIAL.
       return overrides.falhaPortfolio
         ? Promise.reject(new Error('portfolio fora do ar'))
-        : Promise.resolve({ data: overrides.portfolio ?? mockPortfolioComposition })
+        : Promise.resolve({ data: overrides.portfolio ?? mockCarteira })
     }
     if (url.startsWith('/orcamento/evolucao-saldo/'))
       return Promise.resolve({ data: overrides.evolucao ?? mockEvolucaoSaldo })
@@ -123,7 +123,8 @@ describe('Dashboard', () => {
     expect(screen.getByText(/R\$\s*5\.759,35/)).toBeInTheDocument()
     expect(screen.getByText('Total Investido')).toBeInTheDocument()
     // 605 + 234.80 + 169.90 = 1009.70
-    expect(screen.getByText(/R\$\s*1\.009,70/)).toBeInTheDocument()
+    // O mesmo total no panorama e no fecho da composição: as duas leituras usam a mesma carteira.
+    expect(screen.getAllByText(/R\$\s*1\.009,70/)).toHaveLength(2)
     expect(screen.getAllByTestId('kpi-card').length).toBeGreaterThanOrEqual(1)
   })
 
@@ -373,7 +374,7 @@ describe('Dashboard', () => {
     api.get.mockImplementation((url) => {
       if (url === '/dashboard/summary') return Promise.reject(new Error('summary fora do ar'))
       if (url.startsWith('/orcamento/transacoes/')) return Promise.resolve({ data: mockTransacoes })
-      if (url === '/dashboard/portfolio-composition') return Promise.resolve({ data: mockPortfolioComposition })
+      if (url.startsWith('/investimentos/dashboard/')) return Promise.resolve({ data: mockCarteira })
       if (url.startsWith('/orcamento/evolucao-saldo/')) return Promise.resolve({ data: mockEvolucaoSaldo })
       return Promise.resolve({ data: {} })
     })
@@ -407,7 +408,7 @@ describe('Dashboard', () => {
   // --- Regressão: fonte indisponível NUNCA pode virar "vazio confirmado" ---
   describe('regressão: próxima ação trata fonte indisponível como vazia', () => {
     const chamadasPortfolio = () =>
-      api.get.mock.calls.filter(([url]) => url === '/dashboard/portfolio-composition').length
+      api.get.mock.calls.filter(([url]) => url.startsWith('/investimentos/dashboard/')).length
 
     it('falha na carteira não sugere "Cadastre seus ativos" e oferece nova tentativa que recarrega', async () => {
       setupApiMocks(api, { falhaPortfolio: true })

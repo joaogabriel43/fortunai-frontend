@@ -4,7 +4,6 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import theme from '@/theme';
 import ComposicaoPorTipo from '../ComposicaoPorTipo';
 import AlocacaoAtivosChart from '../AlocacaoAtivosChart';
-import ComposicaoCard from '../../dashboard/ComposicaoCard';
 
 // Referência estável: um objeto novo a cada render refaria a busca em loop.
 vi.mock('../../../contexts/AuthContext', () => {
@@ -134,25 +133,31 @@ describe('ComposicaoPorTipo', () => {
     });
 });
 
-describe('ComposicaoCard (Dashboard)', () => {
-    it('adapta { name, value, tipoAtivo } do backend para a composição por tipo', () => {
-        comTema(
-            <ComposicaoCard
-                data={[
-                    { name: 'PETR4', value: 750, tipoAtivo: 'ACAO' },
-                    { name: 'HSML11', value: 250, tipoAtivo: 'FUNDO_IMOBILIARIO' },
-                ]}
-            />,
-        );
+describe('ComposicaoPorTipo sem câmbio', () => {
+    const spy = { ticker: 'SPY', tipoAtivo: 'EXTERIOR', moeda: 'USD', totalAtual: 100, totalAtualBrl: null };
 
-        expect(texto(screen.getByTestId('legenda-ACAO'))).toBe('AçõesR$ 750,0075,0%');
-        expect(texto(screen.getByTestId('legenda-FUNDO_IMOBILIARIO'))).toBe('FIIsR$ 250,0025,0%');
+    it('avisa quantos ativos ficaram fora do total', () => {
+        comTema(<ComposicaoPorTipo ativos={[...carteira, spy, { ...spy, ticker: 'PGX' }]} />);
+
+        expect(screen.getByRole('status')).toHaveTextContent(
+            '2 ativos em moeda estrangeira ficaram fora do total: câmbio indisponível no momento.',
+        );
+        expect(texto(screen.getByTestId('composicao-total'))).toBe('TotalR$ 10.000,00100,0%');
     });
 
-    it('sem dados não renderiza nada', () => {
-        const { container } = comTema(<ComposicaoCard data={[]} />);
+    it('carteira só em dólar mostra o aviso, não o convite para adicionar ativos', () => {
+        comTema(<ComposicaoPorTipo ativos={[spy]} />);
 
-        expect(container).toBeEmptyDOMElement();
+        expect(screen.getByRole('status')).toHaveTextContent(
+            '1 ativo em moeda estrangeira ficou fora do total: câmbio indisponível no momento.',
+        );
+        expect(screen.queryByText('Adicione ativos para ver sua composição')).not.toBeInTheDocument();
+    });
+
+    it('com câmbio não há aviso', () => {
+        comTema(<ComposicaoPorTipo ativos={carteira} />);
+
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
 });
 

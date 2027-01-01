@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import api from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import { prefixoMesCorrente } from '../utils/dateUtils'
+import { valorEmReais } from '../utils/valorEmReais'
 
 /**
  * Normaliza valor monetário vindo do backend.
@@ -38,7 +39,6 @@ const estadoInicial = {
   maiorGastoDoMes: null,
   transacoes: [],
   portfolioComposition: null,
-  tiposIndisponiveis: false,
   evolucaoSaldo: null,
   usuarioId: null,
 }
@@ -50,19 +50,20 @@ export function useDashboardData() {
   const fetchData = useCallback(async (usuarioId) => {
     setState((prev) => ({ ...prev, loading: true }))
 
-    const [summaryRes, transacoesRes, portfolioRes, evolucaoRes, carteiraRes] = await Promise.allSettled([
+    const [summaryRes, transacoesRes, portfolioRes, evolucaoRes] = await Promise.allSettled([
       api.get('/dashboard/summary'),
       api.get(`/orcamento/transacoes/${usuarioId}`),
-      api.get('/dashboard/portfolio-composition'),
-      api.get(`/orcamento/evolucao-saldo/${usuarioId}`),
+      // Mesma fonte da tela de Investimentos: traz tipo e valor em reais por ativo.
+      // `/dashboard/portfolio-composition` devolve o valor na moeda da posição.
       api.get(`/investimentos/dashboard/${usuarioId}`),
+      api.get(`/orcamento/evolucao-saldo/${usuarioId}`),
     ])
 
     const erros = {
       summary: summaryRes.status === 'rejected',
       // 200 com corpo nao-array tambem e fonte indisponivel (como a carteira)
       transacoes: transacoesRes.status === 'rejected' || !Array.isArray(transacoesRes.value?.data),
-      portfolio: portfolioRes.status === 'rejected',
+      portfolio: portfolioRes.status === 'rejected' || !Array.isArray(portfolioRes.value?.data),
       evolucao: evolucaoRes.status === 'rejected',
     }
 
@@ -73,19 +74,8 @@ export function useDashboardData() {
       ? transacoesRes.value.data
       : null
     const transacoes = transacoesBrutas ?? []
-    // A carteira entra só para dizer o tipo de cada ticker (a composição não o
-    // traz). Falha ou corpo fora do contrato -> `tiposIndisponiveis`: o painel
-    // esconde a leitura por tipo em vez de afirmar "100% Outros" como fato.
-    const tiposIndisponiveis = carteiraRes.status !== 'fulfilled' || !Array.isArray(carteiraRes.value?.data)
-    const tipoPorTicker = new Map(
-      tiposIndisponiveis ? [] : carteiraRes.value.data.map((ativo) => [ativo?.ticker, ativo?.tipoAtivo]),
-    )
     const portfolioComposition = portfolioRes.status === 'fulfilled' && Array.isArray(portfolioRes.value?.data)
-      ? portfolioRes.value.data.map((item) => ({
-          ...item,
-          value: normalizarValor(item?.value),
-          tipoAtivo: tipoPorTicker.get(item?.name),
-        }))
+      ? portfolioRes.value.data
       : null
     const evolucaoSaldo = evolucaoRes.status === 'fulfilled' && Array.isArray(evolucaoRes.value?.data)
       ? evolucaoRes.value.data
@@ -102,7 +92,7 @@ export function useDashboardData() {
 
     const totalInvestido = portfolioComposition === null
       ? null
-      : portfolioComposition.reduce((acc, item) => acc + item.value, 0)
+      : portfolioComposition.reduce((acc, item) => acc + (valorEmReais(item) ?? 0), 0)
 
     // Patrimônio só existe se as DUAS parcelas existem — somar com uma fonte
     // ausente produziria um número menor que o real, apresentado como verdade.
@@ -134,7 +124,7 @@ export function useDashboardData() {
       : null
 
     // Nomes dos tickers do portfólio — usados para evitar duplicatas no DOM
-    const portfolioNames = new Set((portfolioComposition ?? []).map((p) => p.name))
+    const portfolioNames = new Set((portfolioComposition ?? []).map((ativo) => ativo?.ticker))
 
     // Últimas 5 transações ordenadas por data desc (sem recorte de mês:
     // "recentes" é cronológico, não do mês corrente)
@@ -157,7 +147,6 @@ export function useDashboardData() {
       maiorGastoDoMes,
       transacoes: transacoesBrutas === null ? null : ultimas,
       portfolioComposition,
-      tiposIndisponiveis,
       evolucaoSaldo,
       usuarioId,
     })

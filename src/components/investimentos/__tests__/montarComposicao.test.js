@@ -12,6 +12,7 @@ describe('montarComposicao', () => {
                 maiores: [],
                 demais: [],
                 totalDemais: { valor: 0, fracao: 0 },
+                semCambio: 0,
             });
         }
     });
@@ -62,6 +63,27 @@ describe('montarComposicao', () => {
         expect(maiores[9].ticker).toBe('T08');
         expect(demais.map((a) => a.ticker)).toEqual(['T09', 'T10', 'T11']);
         expect(totalDemais).toEqual({ valor: 300, fracao: 0.15 });
+    });
+});
+
+describe('regressão: posição em dólar somada como se fosse real', () => {
+    const petr = { ticker: 'PETR4', tipoAtivo: 'ACAO', moeda: 'BRL', totalAtual: 450, totalAtualBrl: 450 };
+    const spy = { ticker: 'SPY', tipoAtivo: 'EXTERIOR', moeda: 'USD', totalAtual: 100, totalAtualBrl: 550 };
+
+    it('usa o valor em reais calculado pelo backend', () => {
+        const { total, maiores, semCambio } = montarComposicao([petr, spy]);
+
+        expect(total).toBe(1000);
+        expect(maiores.map((a) => [a.ticker, a.valor, a.fracao])).toEqual([['SPY', 550, 0.55], ['PETR4', 450, 0.45]]);
+        expect(semCambio).toBe(0);
+    });
+
+    it('sem câmbio, a posição fica fora e é contada', () => {
+        const { total, tipos, semCambio } = montarComposicao([petr, { ...spy, totalAtualBrl: null }]);
+
+        expect(total).toBe(450);
+        expect(tipos.map((t) => t.tipo)).toEqual(['ACAO']);
+        expect(semCambio).toBe(1);
     });
 });
 

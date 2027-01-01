@@ -5,6 +5,7 @@
 // valores que o backend já calculou e deriva a fatia de cada um no
 // total exibido. Nenhuma métrica financeira nasce aqui.
 
+import { valorEmReais } from '../../utils/valorEmReais';
 import { GRUPOS_ATIVO, GRUPO_OUTROS, grupoDoTipo } from '../../constants/gruposAtivo';
 
 export const LIMITE_MAIORES = 10;
@@ -19,19 +20,22 @@ const percentual = new Intl.NumberFormat('pt-BR', {
 export const formatPercentual = (fracao) => percentual.format(fracao);
 
 // Soma em centavos inteiros para não acumular erro de ponto flutuante.
-const emCentavos = (valor) => Math.round((Number(valor) || 0) * 100);
+const emCentavos = (valor) => Math.round((valor ?? 0) * 100);
 const somar = (itens) => itens.reduce((soma, item) => soma + item.centavos, 0);
 
 /**
- * @param {{ticker: string, tipoAtivo?: string, totalAtual: number}[]} ativos
+ * @param {{ticker: string, tipoAtivo?: string, moeda?: string, totalAtual: number, totalAtualBrl?: number|null}[]} ativos
+ * @returns composição em reais; `semCambio` conta as posições em moeda
+ *   estrangeira que ficaram fora por falta de conversão no backend
  */
 export function montarComposicao(ativos) {
     // Posição sem valor (zero, negativa ou ilegível) não tem fatia a mostrar.
-    const posicoes = (Array.isArray(ativos) ? ativos : [])
+    const lista = Array.isArray(ativos) ? ativos : [];
+    const posicoes = lista
         .map((ativo) => ({
             ticker: String(ativo?.ticker ?? ''),
             grupo: grupoDoTipo(ativo?.tipoAtivo),
-            centavos: emCentavos(ativo?.totalAtual),
+            centavos: emCentavos(valorEmReais(ativo)),
         }))
         .filter((posicao) => posicao.centavos > 0)
         .sort((a, b) => b.centavos - a.centavos || a.ticker.localeCompare(b.ticker));
@@ -63,5 +67,6 @@ export function montarComposicao(ativos) {
         maiores: posicoes.slice(0, LIMITE_MAIORES).map(linha),
         demais: resto.map(linha),
         totalDemais: fatia(somar(resto)),
+        semCambio: lista.filter((ativo) => (ativo?.moeda ?? 'BRL') !== 'BRL' && valorEmReais(ativo) === null).length,
     };
 }

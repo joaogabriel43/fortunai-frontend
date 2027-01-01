@@ -71,8 +71,9 @@ function Barra({ tipo, largura, testId }) {
 function LinhaAtivo({ ativo, escala }) {
     return (
         <Box component="li" sx={linhaSx}>
-            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: '8px', minWidth: 0 }}>
-                <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
+            {/* Coluna estreita: o tipo desce para a linha de baixo em vez de virar "Ren…". */}
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: '8px', minWidth: 0 }}>
+                <Typography variant="body2" noWrap title={ativo.ticker} sx={{ fontWeight: 600 }}>
                     {ativo.ticker}
                 </Typography>
                 <Typography variant="caption" noWrap sx={{ color: 'text.secondary' }}>
@@ -89,18 +90,29 @@ function LinhaAtivo({ ativo, escala }) {
     );
 }
 
+function AvisoSemCambio({ quantidade }) {
+    return (
+        <Typography variant="body2" role="status" sx={{ gridColumn: '1 / -1', color: 'text.secondary' }}>
+            {contarAtivos(quantidade)} em moeda estrangeira {quantidade === 1 ? 'ficou' : 'ficaram'} fora do total:
+            câmbio indisponível no momento.
+        </Typography>
+    );
+}
+
 /**
- * @param {{ ativos: {ticker: string, tipoAtivo?: string, totalAtual: number}[] }} props
+ * @param {{ ativos: object[] }} props  itens de `GET /investimentos/dashboard/{id}`
  */
 export default function ComposicaoPorTipo({ ativos }) {
     const theme = useTheme();
     const [expandido, setExpandido] = useState(false);
     const idTitulo = useId();
     const idDemais = useId();
-    const { total, tipos, maiores, demais, totalDemais } = montarComposicao(ativos);
+    const { total, tipos, maiores, demais, totalDemais, semCambio } = montarComposicao(ativos);
 
     if (total <= 0) {
-        return (
+        return semCambio > 0 ? (
+            <AvisoSemCambio quantidade={semCambio} />
+        ) : (
             <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                 Adicione ativos para ver sua composição
             </Typography>
@@ -121,6 +133,8 @@ export default function ComposicaoPorTipo({ ativos }) {
                 alignItems: 'start',
             }}
         >
+            {semCambio > 0 && <AvisoSemCambio quantidade={semCambio} />}
+
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: '20px', minWidth: 0 }}>
                 {/* `stroke` do SVG não aceita var(): a rosca usa a cor resolvida do tema. */}
                 <Box
@@ -136,6 +150,7 @@ export default function ComposicaoPorTipo({ ativos }) {
                         }))}
                         size={168}
                         thickness={18}
+                        linecap="butt"
                         bg={theme.palette.lines.subtle}
                     >
                         <Typography variant="caption" sx={{ color: 'text.secondary' }}>

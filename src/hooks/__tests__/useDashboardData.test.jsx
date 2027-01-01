@@ -18,7 +18,7 @@ function respostaDe(mapa) {
   return (url) => {
     if (url === '/dashboard/summary') return resolverOuRejeitar(mapa.summary)
     if (url.startsWith('/orcamento/transacoes/')) return resolverOuRejeitar(mapa.transacoes)
-    if (url === '/dashboard/portfolio-composition') return resolverOuRejeitar(mapa.portfolio)
+    if (url.startsWith('/investimentos/dashboard/')) return resolverOuRejeitar(mapa.portfolio)
     if (url.startsWith('/orcamento/evolucao-saldo/')) return resolverOuRejeitar(mapa.evolucao)
     return Promise.resolve({ data: {} })
   }
@@ -65,7 +65,7 @@ describe('useDashboardData', () => {
     api.get.mockImplementation(respostaDe({
       summary: new Error('500'),
       transacoes: [],
-      portfolio: [{ name: 'PETR4', value: 605 }],
+      portfolio: [{ ticker: 'PETR4', tipoAtivo: 'ACAO', moeda: 'BRL', totalAtual: 605, totalAtualBrl: 605 }],
       evolucao: [],
     }))
 
@@ -89,7 +89,7 @@ describe('useDashboardData', () => {
         { id: 'b', tipo: 'CREDIT', valor: 50, data: `${mes}-03`, descricao: 'Freela' },
         { id: 'c', tipo: 'DEBIT', valor: 30, data: `${mes}-04`, descricao: 'Padaria', categoria: 'Alimentação' },
       ],
-      portfolio: [{ name: 'ITSA4', value: { quantia: 10 } }],
+      portfolio: [{ ticker: 'ITSA4', tipoAtivo: 'ACAO', moeda: 'BRL', totalAtual: 10, totalAtualBrl: 10 }],
       evolucao: [],
     }))
 
@@ -151,7 +151,7 @@ describe('useDashboardData', () => {
     api.get.mockImplementation(respostaDe({
       summary: { contas: [] },
       transacoes: [],
-      portfolio: [{ name: 'PETR4', value: 605 }],
+      portfolio: [{ ticker: 'PETR4', tipoAtivo: 'ACAO', moeda: 'BRL', totalAtual: 605, totalAtualBrl: 605 }],
       evolucao: [],
     }))
 
@@ -169,7 +169,7 @@ describe('useDashboardData', () => {
       api.get.mockImplementation(respostaDe({
         summary: { contas: [{ saldoAtual: 1500 }] },
         transacoes: { mensagem: 'ok' },
-        portfolio: [{ name: 'PETR4', value: 605 }],
+        portfolio: [{ ticker: 'PETR4', tipoAtivo: 'ACAO', moeda: 'BRL', totalAtual: 605, totalAtualBrl: 605 }],
         evolucao: [],
       }))
 
@@ -185,42 +185,44 @@ describe('useDashboardData', () => {
     })
   })
 
-  it('anota o tipo de cada ativo da composição a partir da carteira', async () => {
-    const base = respostaDe({
-      summary: { contas: [] },
-      transacoes: [],
-      portfolio: [{ name: 'PETR4', value: 605 }, { name: 'NOVO3', value: 10 }],
-      evolucao: [],
+  describe('regressão: posição em dólar somada como se fosse real', () => {
+    const spy = { ticker: 'SPY', tipoAtivo: 'EXTERIOR', moeda: 'USD', totalAtual: 100, totalAtualBrl: 550 }
+    const petr = { ticker: 'PETR4', tipoAtivo: 'ACAO', moeda: 'BRL', totalAtual: 605, totalAtualBrl: 605 }
+    const comCarteira = (portfolio) => respostaDe({
+      summary: { contas: [{ saldoAtual: 1000 }] }, transacoes: [], portfolio, evolucao: [],
     })
-    api.get.mockImplementation((url) => (url === `/investimentos/dashboard/${USUARIO.id}`
-      ? Promise.resolve({ data: [{ ticker: 'PETR4', tipoAtivo: 'ACAO' }] })
-      : base(url)))
 
-    const { result } = renderHook(() => useDashboardData())
-    await waitFor(() => expect(result.current.loading).toBe(false))
+    it('total investido e patrimônio usam o valor convertido pelo backend', async () => {
+      api.get.mockImplementation(comCarteira([petr, spy]))
 
-    // Ticker fora da carteira fica sem tipo (a tela o põe em "Outros").
-    expect(result.current.portfolioComposition).toEqual([
-      { name: 'PETR4', value: 605, tipoAtivo: 'ACAO' },
-      { name: 'NOVO3', value: 10, tipoAtivo: undefined },
-    ])
+      const { result } = renderHook(() => useDashboardData())
+      await waitFor(() => expect(result.current.loading).toBe(false))
+
+      expect(result.current.totalInvestido).toBe(1155)
+      expect(result.current.patrimonioTotal).toBe(2155)
+      expect(result.current.portfolioComposition).toEqual([petr, spy])
+    })
+
+    it('sem câmbio, a posição em dólar fica fora do total', async () => {
+      api.get.mockImplementation(comCarteira([petr, { ...spy, totalAtualBrl: null }]))
+
+      const { result } = renderHook(() => useDashboardData())
+      await waitFor(() => expect(result.current.loading).toBe(false))
+
+      expect(result.current.totalInvestido).toBe(605)
+    })
   })
 
-  it('carteira indisponível não derruba a composição nem vira erro do painel', async () => {
-    const base = respostaDe({
-      summary: { contas: [] },
-      transacoes: [],
-      portfolio: [{ name: 'PETR4', value: 605 }],
-      evolucao: [],
-    })
-    api.get.mockImplementation((url) => (url.startsWith('/investimentos/dashboard/')
-      ? Promise.reject(new Error('502'))
-      : base(url)))
+  it('carteira com corpo fora do contrato é fonte indisponível, não carteira vazia', async () => {
+    api.get.mockImplementation(respostaDe({
+      summary: { contas: [] }, transacoes: [], portfolio: { erro: 'x' }, evolucao: [],
+    }))
 
     const { result } = renderHook(() => useDashboardData())
     await waitFor(() => expect(result.current.loading).toBe(false))
 
-    expect(result.current.portfolioComposition).toEqual([{ name: 'PETR4', value: 605, tipoAtivo: undefined }])
-    expect(result.current.erros.portfolio).toBe(false)
+    expect(result.current.portfolioComposition).toBeNull()
+    expect(result.current.totalInvestido).toBeNull()
+    expect(result.current.erros.portfolio).toBe(true)
   })
 })

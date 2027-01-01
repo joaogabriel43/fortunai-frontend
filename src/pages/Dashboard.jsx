@@ -9,7 +9,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useDashboardData } from '../hooks/useDashboardData'
 import { formatBRL } from '../components/ui'
 import TransactionList from '../components/dashboard/TransactionList'
-import ComposicaoCard from '../components/dashboard/ComposicaoCard'
+import ComposicaoPorTipo from '../components/investimentos/ComposicaoPorTipo'
 import SaldoLineChart from '../components/dashboard/SaldoLineChart'
 import EmptyState from '../components/dashboard/EmptyState'
 import DashboardSkeleton from '../components/dashboard/DashboardSkeleton'
@@ -93,7 +93,6 @@ const Dashboard = () => {
     maiorGastoDoMes,
     transacoes,
     portfolioComposition,
-    tiposIndisponiveis,
     evolucaoSaldo,
     recarregar,
   } = useDashboardData()
@@ -316,7 +315,7 @@ const Dashboard = () => {
                 onTentarNovamente={recarregar}
               />
             ) : listaComposicao.length > 0 ? (
-              <ComposicaoCard data={listaComposicao} tiposIndisponiveis={tiposIndisponiveis} />
+              <ComposicaoPorTipo ativos={listaComposicao} />
             ) : (
               <EmptyState compact mensagem="Adicione ativos para ver sua composição" icone={PieChartIcon} />
             )}
