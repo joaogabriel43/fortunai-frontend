@@ -294,7 +294,7 @@ const Dashboard = () => {
         )}
       </Box>
 
-      {/* 4. Composição por ativo + saúde financeira ------------------------ */}
+      {/* 4. Composição por tipo + saúde financeira ------------------------- */}
       <Box
         sx={{
           ...secaoSx,
@@ -307,7 +307,7 @@ const Dashboard = () => {
         <Box component="section" aria-labelledby="secao-composicao">
           <SectionHead
             id="secao-composicao"
-            titulo="Composição por ativo"
+            titulo="Composição por tipo"
             descricao="Por tipo de ativo e as maiores posições, ticker a ticker"
           />
           <Paper sx={painelSx}>

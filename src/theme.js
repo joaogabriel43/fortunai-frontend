@@ -106,10 +106,9 @@ const palettes = {
 
     series: ['#285F50', '#5F8F9A', '#D49A69', '#5E8138', '#8C6BA0'],
     // Cor por TIPO de ativo (identidade, nao estado): a cor segue o tipo,
-    // nunca a posicao na lista. Passos escolhidos por modo e validados
-    // contra a superficie do card (>= 3:1) e entre si em TODOS os pares
-    // (barras ordenadas por valor poem qualquer par lado a lado).
-    // Pinado por themeContrast.test.js.
+    // nunca a posicao na lista. themeContrast.test.js confere, nos dois
+    // temas, que cada cor tem >= 3:1 contra a superficie do card e que as
+    // seis cores sao distintas.
     tipoAtivo: {
       ACAO: '#0BA589',
       FUNDO_IMOBILIARIO: '#CC7B4B',

@@ -86,7 +86,7 @@ export default function DashboardSkeleton() {
         </Box>
       </Box>
 
-      {/* 4. Composição por ativo + saúde financeira --------------------- */}
+      {/* 4. Composição por tipo + saúde financeira ---------------------- */}
       <Box
         data-testid="skeleton-secao-composicao"
         sx={{

@@ -110,11 +110,13 @@ export default function ComposicaoPorTipo({ ativos }) {
     const { total, tipos, maiores, demais, totalDemais, semCambio } = montarComposicao(ativos);
 
     if (total <= 0) {
-        return semCambio > 0 ? (
-            <AvisoSemCambio quantidade={semCambio} />
-        ) : (
+        if (semCambio > 0) return <AvisoSemCambio quantidade={semCambio} />;
+        // Carteira com posições, todas valendo zero: não é carteira vazia.
+        return (
             <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                Adicione ativos para ver sua composição
+                {ativos?.length > 0
+                    ? 'Suas posições não têm valor para exibir no gráfico agora.'
+                    : 'Adicione ativos para ver sua composição'}
             </Typography>
         );
     }
