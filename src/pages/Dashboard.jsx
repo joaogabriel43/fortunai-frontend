@@ -317,7 +317,7 @@ const Dashboard = () => {
                 onTentarNovamente={recarregar}
               />
             ) : listaComposicao.length > 0 ? (
-              <ComposicaoPorTipo ativos={listaComposicao} />
+              <ComposicaoPorTipo ativos={listaComposicao} anunciarSemCambio={false} />
             ) : (
               <EmptyState compact mensagem="Adicione ativos para ver sua composição" icone={PieChartIcon} />
             )}

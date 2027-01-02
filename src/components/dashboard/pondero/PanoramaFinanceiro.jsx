@@ -168,11 +168,14 @@ export default function PanoramaFinanceiro({
               Uma das fontes não respondeu — o total só aparece com as duas parcelas.
             </Typography>
           )}
-          {/* ADR-074: posição sem câmbio fica fora da soma, com aviso. Mesmo
-              `role="status"` do aviso do card de composição. */}
+          {/* ADR-074: posição sem câmbio fica fora da soma, com aviso. No Painel
+              só este é anunciado (o do card de composição vira texto comum).
+              Sem Patrimônio na tela (`parcial`), cita só o Total Investido. */}
           {semCambio > 0 && (
             <Typography role="status" sx={{ fontSize: 12.5, color: 'panorama.muted', mt: '6px' }}>
-              Total Investido e Patrimônio estão incompletos:{' '}
+              {parcial
+                ? 'Total Investido está incompleto:'
+                : 'Total Investido e Patrimônio estão incompletos:'}{' '}
               {semCambio === 1
                 ? '1 ativo em moeda estrangeira ficou'
                 : `${semCambio} ativos em moeda estrangeira ficaram`}{' '}
