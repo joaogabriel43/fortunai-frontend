@@ -113,20 +113,33 @@ export default function AssinaturaStatus({ onSuccess }) {
   // em vez de mudar de sentido (ex.: "Desistir" virar "Cancelar assinatura" com o mesmo clique).
   const statusDoDialogoRef = useRef(null)
   const avisoRef = useRef(null)
+  // O diálogo fechou junto com um aviso novo: o foco vai para o aviso, não volta ao botão.
+  // Só os caminhos que criam o aviso ligam; abrir o diálogo desliga (fechar o pedido novo devolve o foco).
+  const fechouComAvisoRef = useRef(false)
+  const fecharComAviso = useCallback((novoAviso) => {
+    fechouComAvisoRef.current = true
+    setAvisoDesistencia(novoAviso)
+    setDialogAberto(false)
+  }, [])
 
-  const carregar = useCallback(async () => {
+  // `avisarSeMudou`: releitura com o diálogo ainda aberto (409 sem await). Se o status mudou, o diálogo
+  // fecha e o erro dele sumiria sem explicação: avisa fora dele.
+  const carregar = useCallback(async ({ avisarSeMudou = false } = {}) => {
     setErro(false)
     setRelendo(true)
     try {
       const nova = await assinaturaService.status()
-      if (nova?.status !== statusDoDialogoRef.current) setDialogAberto(false)
+      if (nova?.status !== statusDoDialogoRef.current) {
+        if (avisarSeMudou) fecharComAviso({ titulo: 'A assinatura mudou.', texto: 'Confira abaixo a situação atual.' })
+        else setDialogAberto(false)
+      }
       setAssinatura(nova)
     } catch {
       setErro(true)
     } finally {
       setRelendo(false)
     }
-  }, [])
+  }, [fecharComAviso])
 
   useEffect(() => { carregar() }, [carregar])
 
@@ -149,7 +162,7 @@ export default function AssinaturaStatus({ onSuccess }) {
     return (
       <Box>
         {aviso}
-        <Alert severity="error" action={<Button color="inherit" size="small" onClick={carregar}>Tentar de novo</Button>}>
+        <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => carregar()}>Tentar de novo</Button>}>
           Não foi possível carregar sua assinatura.
         </Alert>
       </Box>
@@ -194,6 +207,7 @@ export default function AssinaturaStatus({ onSuccess }) {
     setErroCancelar(null)
     setReembolsoIndisponivel(false)
     statusDoDialogoRef.current = status
+    fechouComAvisoRef.current = false
     // O aviso anterior fica: é ele que explica por que o pedido novo segue outras regras.
     setDialogAberto(true)
   }
@@ -205,7 +219,8 @@ export default function AssinaturaStatus({ onSuccess }) {
     try {
       if (pendente) {
         // Tela velha: com a ATIVA no servidor, "desistir" viraria um cancelamento da renovação (200).
-        // Relê logo antes do POST. ponytail: reduz a janela, não a fecha; fechar é do backend.
+        // Relê logo antes do POST. ponytail: reduz a janela, não a fecha; fechar é do backend. Compara só o
+        // status, não o id da assinatura: outra aba que trocou o ciclo (outra PENDENTE) passa por aqui.
         let atual
         try {
           atual = await assinaturaService.status()
@@ -214,8 +229,7 @@ export default function AssinaturaStatus({ onSuccess }) {
           return
         }
         if (atual?.status !== STATUS.PENDENTE) {
-          setDialogAberto(false)
-          setAvisoDesistencia({
+          fecharComAviso({
             titulo: 'A assinatura mudou antes da desistência.',
             texto: 'Nada foi enviado. Confira abaixo a situação atual.',
           })
@@ -249,8 +263,7 @@ export default function AssinaturaStatus({ onSuccess }) {
       const respostaConhecida = ['limite', 'sem-assinatura', 'checkout-em-andamento', 'reembolso-indisponivel']
         .includes(motivo)
       if (negada || (pendente && !respostaConhecida)) {
-        setDialogAberto(false)
-        setAvisoDesistencia(negada
+        fecharComAviso(negada
           ? { titulo: 'A desistência não foi aceita.', texto: mensagem }
           : { titulo: 'Não foi possível confirmar a desistência.', texto: 'Confira abaixo a situação da assinatura.' })
         await carregar()
@@ -265,19 +278,19 @@ export default function AssinaturaStatus({ onSuccess }) {
           ? 'O prazo de 7 dias para reembolso terminou.'
           : 'O prazo de 7 dias para reembolso terminou. Você ainda pode cancelar sem reembolso.')
         // Contrato 4.4: o 409 relê o status.
-        carregar()
+        carregar({ avisarSeMudou: true })
       } else if (motivo === 'limite') {
         setErroCancelar(mensagemLimite(error, mensagem ?? MENSAGEM_ERRO_CANCELAR.limite))
       } else if (motivo === 'conflito-versao') {
         // 409 sem `codigo` (lock otimista): a assinatura mudou; relê e deixa tentar de novo.
         setErroCancelar(MENSAGEM_ERRO_CANCELAR.erro)
-        carregar()
+        carregar({ avisarSeMudou: true })
       } else if (cancelada && motivo === 'erro') {
         setErroCancelar('Não foi possível pedir o reembolso agora. Tente novamente.')
       } else {
         setErroCancelar(MENSAGEM_ERRO_CANCELAR[motivo] ?? MENSAGEM_ERRO_CANCELAR.erro)
         // Qualquer outro 409 também pode ter mudado a assinatura: relê.
-        if (error?.response?.status === 409) carregar()
+        if (error?.response?.status === 409) carregar({ avisarSeMudou: true })
       }
     } finally {
       setCancelando(false)
@@ -334,8 +347,9 @@ export default function AssinaturaStatus({ onSuccess }) {
       <Dialog
         open={dialogAberto}
         onClose={() => !cancelando && setDialogAberto(false)}
-        // Com aviso, o foco vai para ele (efeito acima), não de volta ao botão que abriu o diálogo.
-        disableRestoreFocus={avisoDesistencia !== null}
+        // Fechou junto com um aviso novo: o foco vai para ele (efeito acima). Fora isso (ex.: "Manter
+        // assinatura" ou Esc no pedido novo com o aviso antigo na tela), volta ao botão que abriu.
+        disableRestoreFocus={fechouComAvisoRef.current}
         maxWidth="xs"
         fullWidth
       >

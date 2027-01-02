@@ -30,9 +30,6 @@ export const CODIGO_TERMOS_PENDENTES = 'TERMOS_PENDENTES'
 /** Código do 502 do backend quando o Mercado Pago falhou ou não respondeu. */
 export const CODIGO_GATEWAY_INDISPONIVEL = 'GATEWAY_INDISPONIVEL'
 
-/** Código do 502 do cancelamento quando o Mercado Pago não confirmou o cancelamento. */
-export const CODIGO_ASSINATURA_NAO_CANCELADA = 'ASSINATURA_NAO_CANCELADA'
-
 /** Código do 409 do checkout quando o usuário já tem assinatura em vigor. */
 export const CODIGO_ASSINATURA_VIGENTE = 'ASSINATURA_VIGENTE'
 
@@ -83,9 +80,7 @@ export const motivoErroAssinatura = (error) => {
   if (status === 503 && codigo === CODIGO_PAGAMENTOS_DESABILITADOS) return 'desabilitado'
   // Só o código do backend diz que o Mercado Pago falhou. Um 5xx sem esse código não diz de onde
   // veio nem garante que nada mudou: vira 'erro'.
-  if (status === 502 && (codigo === CODIGO_GATEWAY_INDISPONIVEL || codigo === CODIGO_ASSINATURA_NAO_CANCELADA)) {
-    return 'gateway'
-  }
+  if (status === 502 && codigo === CODIGO_GATEWAY_INDISPONIVEL) return 'gateway'
   if (status === 409) {
     if (codigo === CODIGO_REEMBOLSO_INDISPONIVEL) return 'reembolso-indisponivel'
     if (codigo === CODIGO_TERMOS_PENDENTES) return 'termos-pendentes'
