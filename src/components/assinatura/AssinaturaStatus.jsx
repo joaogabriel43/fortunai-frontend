@@ -1,11 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Alert, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions,
+  Alert, AlertTitle, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions,
   DialogContent, DialogTitle, FormControlLabel, Skeleton, Typography,
 } from '@mui/material'
 import { Link as RouterLink } from 'react-router-dom'
 import {
-  assinaturaService, CICLOS, MENSAGEM_LIMITE, mensagemLimite, motivoErroAssinatura, STATUS,
+  assinaturaService, CICLOS, MENSAGEM_LIMITE, mensagemErro, mensagemLimite, motivoErroAssinatura, STATUS,
 } from '../../services/assinaturaService'
 import { formatarDataLocal, hojeLocal } from '../../utils/dateUtils'
 
@@ -69,6 +69,9 @@ const rotuloCancelada = (assinatura) => {
 // A prop `color` continua definindo a borda e a classe MuiChip-color*. `default` fica com o texto padrão.
 const TEXTO_DO_CHIP = { success: 'statusText.positive', warning: 'statusText.warning', error: 'statusText.negative' }
 
+/** T-138: depois de desistir, o checkout novo espera o Mercado Pago fechar o link antigo. */
+const ESPERA_NOVO_CHECKOUT = 'Pode levar alguns minutos até ser possível assinar de novo.'
+
 const MENSAGEM_ERRO_CANCELAR = {
   gateway: 'O Mercado Pago não respondeu. Tente de novo em instantes; nada foi alterado.',
   desabilitado: 'O cancelamento está indisponível no momento. Tente mais tarde.',
@@ -102,23 +105,69 @@ export default function AssinaturaStatus({ onSuccess }) {
   const [erroCancelar, setErroCancelar] = useState(null)
   // 409 REEMBOLSO_INDISPONIVEL: o prazo venceu entre abrir a tela e confirmar.
   const [reembolsoIndisponivel, setReembolsoIndisponivel] = useState(false)
+  // Desistência da PENDENTE sem efeito confirmado (T-137): { titulo, texto } fora do diálogo, ou null.
+  const [avisoDesistencia, setAvisoDesistencia] = useState(null)
+  // Releitura do status em curso: o botão de fora fica desativado até saber o status novo.
+  const [relendo, setRelendo] = useState(false)
+  // Status da assinatura quando o diálogo abriu: se a releitura trouxer outro, o diálogo fecha
+  // em vez de mudar de sentido (ex.: "Desistir" virar "Cancelar assinatura" com o mesmo clique).
+  const statusDoDialogoRef = useRef(null)
+  const avisoRef = useRef(null)
+  // Diálogo aberto agora, não no render que agendou a releitura (o usuário pode ter fechado antes de ela voltar).
+  const dialogAbertoRef = useRef(false)
+  useEffect(() => { dialogAbertoRef.current = dialogAberto }, [dialogAberto])
+  const fecharComAviso = useCallback((novoAviso) => {
+    setAvisoDesistencia(novoAviso)
+    setDialogAberto(false)
+  }, [])
 
-  const carregar = useCallback(async () => {
+  // `avisarSeMudou`: releitura com o diálogo ainda aberto (409 sem await). Se o status mudou e o diálogo
+  // continua aberto, ele fecha e o erro dele sumiria sem explicação: avisa fora dele. Fechado pelo
+  // usuário antes, não há o que explicar e o foco fica onde está.
+  const carregar = useCallback(async ({ avisarSeMudou = false } = {}) => {
     setErro(false)
+    setRelendo(true)
     try {
-      setAssinatura(await assinaturaService.status())
+      const nova = await assinaturaService.status()
+      if (nova?.status !== statusDoDialogoRef.current) {
+        if (avisarSeMudou && dialogAbertoRef.current) fecharComAviso({ titulo: 'A assinatura mudou.', texto: 'Confira abaixo a situação atual.' })
+        else setDialogAberto(false)
+      }
+      setAssinatura(nova)
     } catch {
       setErro(true)
+    } finally {
+      setRelendo(false)
     }
-  }, [])
+  }, [fecharComAviso])
 
   useEffect(() => { carregar() }, [carregar])
 
+  // Fechar o diálogo devolve o foco ao botão que o abriu (FocusTrap do MUI). Quando o fechamento cria
+  // um aviso novo, este efeito roda depois e move o foco para o aviso: o botão pode ter mudado de texto
+  // ou sumido com o status relido. Fechar o pedido novo com o aviso antigo na tela não muda o aviso,
+  // então o foco fica no botão.
+  useEffect(() => {
+    if (avisoDesistencia) avisoRef.current?.focus()
+  }, [avisoDesistencia])
+
+  // Uma instância só, sempre o primeiro filho do mesmo <Box> raiz (com status ou com a releitura
+  // falhando): o React a mantém e o leitor de tela não anuncia o aviso duas vezes.
+  const aviso = avisoDesistencia && (
+    <Alert severity="warning" ref={avisoRef} tabIndex={-1} sx={{ mb: '16px' }}>
+      <AlertTitle>{avisoDesistencia.titulo}</AlertTitle>
+      <span>{avisoDesistencia.texto}</span>
+    </Alert>
+  )
+
   if (erro) {
     return (
-      <Alert severity="error" action={<Button color="inherit" size="small" onClick={carregar}>Tentar de novo</Button>}>
-        Não foi possível carregar sua assinatura.
-      </Alert>
+      <Box>
+        {aviso}
+        <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => carregar()}>Tentar de novo</Button>}>
+          Não foi possível carregar sua assinatura.
+        </Alert>
+      </Box>
     )
   }
 
@@ -129,6 +178,7 @@ export default function AssinaturaStatus({ onSuccess }) {
   if (!assinatura) {
     return (
       <Box>
+        {aviso}
         <Typography variant="body2" color="text.secondary" sx={{ mb: '16px' }}>
           Você está no plano Gratuito. O Premium aumenta os limites de uso e libera exportação em PDF e alertas de preço.
         </Typography>
@@ -158,25 +208,67 @@ export default function AssinaturaStatus({ onSuccess }) {
     setReembolso(cancelada)
     setErroCancelar(null)
     setReembolsoIndisponivel(false)
+    statusDoDialogoRef.current = status
+    // O aviso anterior fica: é ele que explica por que o pedido novo segue outras regras.
     setDialogAberto(true)
   }
 
   const confirmarCancelamento = async () => {
     setCancelando(true)
     setErroCancelar(null)
+    setAvisoDesistencia(null)
     try {
+      if (pendente) {
+        // Tela velha: com a ATIVA no servidor, "desistir" viraria um cancelamento da renovação (200).
+        // Relê logo antes do POST. ponytail: reduz a janela, não a fecha; fechar é do backend. Compara só o
+        // status, não o id da assinatura: outra aba que trocou o ciclo (outra PENDENTE) passa por aqui.
+        let atual
+        try {
+          atual = await assinaturaService.status()
+        } catch {
+          setErroCancelar(MENSAGEM_ERRO_CANCELAR.erro)
+          return
+        }
+        if (atual?.status !== STATUS.PENDENTE) {
+          fecharComAviso({
+            titulo: 'A assinatura mudou antes da desistência.',
+            texto: 'Nada foi enviado. Confira abaixo a situação atual.',
+          })
+          setAssinatura(atual)
+          return
+        }
+      }
       const atualizada = await assinaturaService.cancelar(!pendente && podeReembolsar && reembolso)
       setDialogAberto(false)
       // Pagamento aprovado entre abrir o diálogo e confirmar: o backend cancela a ATIVA e
       // devolve `acessoAte`; a mensagem segue o que de fato aconteceu.
-      onSuccess?.(pendente && !atualizada?.acessoAte ? 'Pagamento pendente cancelado.' : mensagemCancelada(atualizada))
+      // T-138 (fortunai#141): o checkout novo só abre quando o Mercado Pago fechar o link antigo.
+      onSuccess?.(pendente && !atualizada?.acessoAte ? `Pagamento pendente cancelado. ${ESPERA_NOVO_CHECKOUT}` : mensagemCancelada(atualizada))
       // O 200 traz o mesmo DTO do GET; sem corpo, relê. Na PENDENTE relê sempre: o
       // pagamento pode ter sido aprovado antes do cancelamento chegar (contrato 3.4).
       if (atualizada?.status && !pendente) setAssinatura(atualizada)
       else await carregar()
     } catch (error) {
       const motivo = motivoErroAssinatura(error)
-      if (motivo === 'sem-assinatura') {
+      const mensagem = mensagemErro(error)
+      // T-137 (fortunai#139): 409 CHECKOUT_EM_ANDAMENTO com `mensagem` = desistência negada; nada mudou.
+      // Estado incerto numa PENDENTE: só 429, 404 e 409 CHECKOUT_EM_ANDAMENTO/REEMBOLSO_INDISPONIVEL
+      // dizem com certeza o que houve.
+      // Qualquer outro erro (sem resposta, 5xx, 409 de conflito ou com outro código) não diz se algo mudou:
+      // a tela pode estar velha (o pagamento pode ter sido aprovado no meio do caminho).
+      // Nos dois casos: fecha o diálogo (ele mudaria de sentido com o status novo), diz o que houve,
+      // relê o status e deixa a tela seguir o que vier. Nunca repete o POST sozinho. Sem a releitura,
+      // um segundo "desistir" numa tela velha mandaria cancelar(false) e o backend, vendo a ATIVA,
+      // cancelaria a assinatura que acabou de ser paga.
+      const negada = motivo === 'checkout-em-andamento' && mensagem !== null
+      const respostaConhecida = ['limite', 'sem-assinatura', 'checkout-em-andamento', 'reembolso-indisponivel']
+        .includes(motivo)
+      if (negada || (pendente && !respostaConhecida)) {
+        fecharComAviso(negada
+          ? { titulo: 'A desistência não foi aceita.', texto: mensagem }
+          : { titulo: 'Não foi possível confirmar a desistência.', texto: 'Confira abaixo a situação da assinatura.' })
+        await carregar()
+      } else if (motivo === 'sem-assinatura') {
         setDialogAberto(false)
         onSuccess?.(cancelada ? 'Não há reembolso disponível para esta assinatura.' : 'Não há assinatura para cancelar.')
         await carregar()
@@ -187,17 +279,19 @@ export default function AssinaturaStatus({ onSuccess }) {
           ? 'O prazo de 7 dias para reembolso terminou.'
           : 'O prazo de 7 dias para reembolso terminou. Você ainda pode cancelar sem reembolso.')
         // Contrato 4.4: o 409 relê o status.
-        carregar()
+        carregar({ avisarSeMudou: true })
       } else if (motivo === 'limite') {
-        setErroCancelar(mensagemLimite(error, MENSAGEM_ERRO_CANCELAR.limite))
+        setErroCancelar(mensagemLimite(error, mensagem ?? MENSAGEM_ERRO_CANCELAR.limite))
       } else if (motivo === 'conflito-versao') {
         // 409 sem `codigo` (lock otimista): a assinatura mudou; relê e deixa tentar de novo.
         setErroCancelar(MENSAGEM_ERRO_CANCELAR.erro)
-        carregar()
+        carregar({ avisarSeMudou: true })
       } else if (cancelada && motivo === 'erro') {
         setErroCancelar('Não foi possível pedir o reembolso agora. Tente novamente.')
       } else {
         setErroCancelar(MENSAGEM_ERRO_CANCELAR[motivo] ?? MENSAGEM_ERRO_CANCELAR.erro)
+        // Qualquer outro 409 também pode ter mudado a assinatura: relê.
+        if (error?.response?.status === 409) carregar({ avisarSeMudou: true })
       }
     } finally {
       setCancelando(false)
@@ -206,6 +300,7 @@ export default function AssinaturaStatus({ onSuccess }) {
 
   return (
     <Box>
+      {aviso}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', mb: '8px' }}>
         <Typography sx={{ fontWeight: 700 }}>Premium {mensal ? 'mensal' : 'anual'}</Typography>
         <Chip size="small" label={rotulo.texto} color={rotulo.cor} variant="outlined" sx={{
@@ -243,13 +338,19 @@ export default function AssinaturaStatus({ onSuccess }) {
           variant="outlined"
           color="error"
           onClick={abrirDialog}
+          disabled={cancelando || relendo}
           sx={{ mt: '16px', textTransform: 'none' }}
         >
           {pendente ? 'Desistir do pagamento pendente' : cancelada ? 'Pedir reembolso' : 'Cancelar assinatura'}
         </Button>
       )}
 
-      <Dialog open={dialogAberto} onClose={() => !cancelando && setDialogAberto(false)} maxWidth="xs" fullWidth>
+      <Dialog
+        open={dialogAberto}
+        onClose={() => !cancelando && setDialogAberto(false)}
+        maxWidth="xs"
+        fullWidth
+      >
         <DialogTitle>
           <Typography variant="h6" component="span">
             {pendente ? 'Desistir do pagamento pendente?' : cancelada ? 'Pedir reembolso?' : 'Cancelar assinatura?'}
@@ -257,7 +358,7 @@ export default function AssinaturaStatus({ onSuccess }) {
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary">
-            {pendente && 'O link de pagamento deixa de valer. Você pode assinar de novo quando quiser.'}
+            {pendente && `O link de pagamento deixa de valer. ${ESPERA_NOVO_CHECKOUT}`}
             {cancelada && podeReembolsar
               && `Reembolso disponível até ${formatar(reembolsoDisponivelAte)}. O acesso Premium termina agora e o valor volta pelo mesmo meio de pagamento.`}
             {!pendente && !cancelada && podeReembolsar && reembolso && 'A assinatura é cancelada com reembolso e o acesso Premium termina agora.'}
@@ -277,6 +378,10 @@ export default function AssinaturaStatus({ onSuccess }) {
               }
             />
           )}
+          {/* Região viva sempre montada; a consulta ao Mercado Pago pode levar mais de 1 min. */}
+          <Typography variant="body2" color="text.secondary" role="status" sx={{ mt: '12px', '&:empty': { mt: 0 } }}>
+            {cancelando ? 'Processando…' : ''}
+          </Typography>
           {erroCancelar && <Alert severity="error" role="alert" sx={{ mt: '12px' }}>{erroCancelar}</Alert>}
         </DialogContent>
         <DialogActions>
@@ -288,6 +393,7 @@ export default function AssinaturaStatus({ onSuccess }) {
             variant="contained"
             onClick={confirmarCancelamento}
             disabled={cancelando || (cancelada && !podeReembolsar)}
+            aria-busy={cancelando}
             startIcon={cancelando ? <CircularProgress size={16} color="inherit" /> : null}
             sx={{ textTransform: 'none' }}
           >
