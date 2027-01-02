@@ -747,6 +747,43 @@ describe('contrato T-119 (fortunai#137): mensagens do checkout', () => {
       expect(assign).toHaveBeenCalledTimes(0)
     })
 
+    it('409 com mensagem relê o plano uma vez (o pagamento pode ter sido aprovado)', async () => {
+      const recarregar = vi.fn().mockResolvedValue(undefined)
+      usePlano.mockReturnValue({
+        plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: false, recarregar,
+      })
+      assinaturaService.iniciar.mockRejectedValue(emAndamento(MSG_EM_ANALISE))
+      renderPage()
+      await userEvent.click(await botaoPronto(ANUAL))
+      expect(await screen.findByText(MSG_EM_ANALISE)).toBeInTheDocument()
+      await waitFor(() => expect(recarregar).toHaveBeenCalledTimes(1))
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+    })
+
+    it('409 sem mensagem (duplo clique) continua repetindo o POST e não relê o plano', async () => {
+      const recarregar = vi.fn()
+      usePlano.mockReturnValue({
+        plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: false, recarregar,
+      })
+      assinaturaService.iniciar.mockResolvedValue({ assinaturaId: 1, checkoutUrl: URL_MP })
+      await primeiroPostRecusado(emAndamento())
+      await avancar(3000)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+      expect(recarregar).not.toHaveBeenCalled()
+    })
+
+    it('sem resposta (rede caiu ou pedido abortado): relê o plano e não repete o POST', async () => {
+      const recarregar = vi.fn().mockResolvedValue(undefined)
+      usePlano.mockReturnValue({
+        plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: false, recarregar,
+      })
+      await primeiroPostRecusado(Object.assign(new Error('timeout of 0ms exceeded'), { code: 'ECONNABORTED' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível abrir o pagamento agora. Tente novamente.')
+      expect(recarregar).toHaveBeenCalledTimes(1)
+      await avancar(120000)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+    })
+
     it('duplo clique seguido de 409 com mensagem: para na mensagem, sem terceira tentativa', async () => {
       assinaturaService.iniciar.mockRejectedValue(emAndamento(MSG_EM_ANALISE))
       await primeiroPostRecusado(emAndamento())
@@ -820,6 +857,15 @@ describe('contrato T-119 (fortunai#137): mensagens do checkout', () => {
       expect(botao).toBeEnabled()
       expect(botao).not.toHaveAttribute('aria-busy', 'true')
       expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    })
+
+    it('segundo clique com o pedido em curso é ignorado', async () => {
+      assinaturaService.iniciar.mockReturnValueOnce(new Promise(() => {}))
+      renderPage()
+      await userEvent.click(await botaoPronto(ANUAL))
+      fireEvent.click(screen.getByRole('button', { name: ANUAL }))
+      fireEvent.click(screen.getByRole('button', { name: MENSAL }))
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
     })
 
     it('na espera automática do duplo clique o aviso de processamento continua', async () => {

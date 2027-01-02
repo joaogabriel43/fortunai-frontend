@@ -1,5 +1,5 @@
 import React from 'react'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
@@ -544,12 +544,54 @@ describe('AssinaturaStatus', () => {
       await desistir()
 
       expect(await screen.findByText('Ativa')).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
       expect(screen.getByText('A desistência não foi aceita.')).toBeInTheDocument()
       expect(screen.getByText(MSG_APROVADO_E_ATIVA)).toBeInTheDocument()
       expect(screen.queryByText('Aguardando pagamento')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Desistir do pagamento pendente' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Cancelar assinatura' })).toBeInTheDocument()
       expect(assinaturaService.status).toHaveBeenCalledTimes(2)
+      expect(assinaturaService.cancelar).toHaveBeenCalledTimes(1)
+    })
+
+    it('regressão: tela velha depois do 409 deixaria um segundo "desistir" cancelar a assinatura recém-paga', async () => {
+      assinaturaService.status.mockResolvedValueOnce(pendente).mockResolvedValueOnce(mensalAtiva)
+      assinaturaService.cancelar.mockRejectedValue(negada(MSG_APROVADO_E_ATIVA))
+      renderStatus()
+      await desistir()
+      await screen.findByText('Ativa')
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+      // Não há mais como confirmar uma "desistência": o único caminho é o cancelamento da ATIVA,
+      // com o diálogo e o texto dela (um pedido novo, pelas regras do status relido).
+      expect(screen.queryByRole('button', { name: 'Desistir do pagamento pendente' })).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Cancelar assinatura' }))
+      const dialog = screen.getByRole('dialog')
+      expect(within(dialog).getByText('Cancelar assinatura?')).toBeInTheDocument()
+      expect(within(dialog).queryByRole('button', { name: 'Confirmar desistência' })).not.toBeInTheDocument()
+      expect(assinaturaService.cancelar).toHaveBeenCalledTimes(1)
+    })
+
+    it('desistência sem resposta (rede caiu ou pedido abortado): relê o status e não repete o POST', async () => {
+      assinaturaService.status.mockResolvedValueOnce(pendente).mockResolvedValueOnce(mensalAtiva)
+      assinaturaService.cancelar.mockRejectedValue(Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }))
+      renderStatus()
+      await desistir()
+
+      expect(await screen.findByText('Não foi possível confirmar a desistência.')).toBeInTheDocument()
+      expect(screen.getByText('Confira abaixo a situação da assinatura.')).toBeInTheDocument()
+      expect(await screen.findByText('Ativa')).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(assinaturaService.status).toHaveBeenCalledTimes(2)
+      expect(assinaturaService.cancelar).toHaveBeenCalledTimes(1)
+    })
+
+    it('segundo clique em "Confirmar desistência" com o pedido em curso é ignorado', async () => {
+      assinaturaService.status.mockResolvedValue(pendente)
+      assinaturaService.cancelar.mockReturnValueOnce(new Promise(() => {}))
+      renderStatus()
+      await desistir()
+      fireEvent.click(screen.getByRole('button', { name: 'Confirmar desistência' }))
       expect(assinaturaService.cancelar).toHaveBeenCalledTimes(1)
     })
 
@@ -561,6 +603,7 @@ describe('AssinaturaStatus', () => {
       await desistir()
 
       expect(await screen.findByText('10 de fevereiro de 2027')).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
       expect(screen.getByText(MSG_APROVADO_E_ATIVA)).toBeInTheDocument()
       expect(screen.queryByText('Aguardando pagamento')).not.toBeInTheDocument()
       expect(screen.queryByText('Ativa')).not.toBeInTheDocument()
