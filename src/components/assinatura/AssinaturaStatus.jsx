@@ -69,6 +69,9 @@ const rotuloCancelada = (assinatura) => {
 // A prop `color` continua definindo a borda e a classe MuiChip-color*. `default` fica com o texto padrão.
 const TEXTO_DO_CHIP = { success: 'statusText.positive', warning: 'statusText.warning', error: 'statusText.negative' }
 
+/** T-138: depois de desistir, o checkout novo espera o Mercado Pago fechar o link antigo. */
+const ESPERA_NOVO_CHECKOUT = 'Pode levar alguns minutos até ser possível assinar de novo.'
+
 const MENSAGEM_ERRO_CANCELAR = {
   gateway: 'O Mercado Pago não respondeu. Tente de novo em instantes; nada foi alterado.',
   desabilitado: 'O cancelamento está indisponível no momento. Tente mais tarde.',
@@ -160,6 +163,7 @@ export default function AssinaturaStatus({ onSuccess }) {
   if (!assinatura) {
     return (
       <Box>
+        {aviso}
         <Typography variant="body2" color="text.secondary" sx={{ mb: '16px' }}>
           Você está no plano Gratuito. O Premium aumenta os limites de uso e libera exportação em PDF e alertas de preço.
         </Typography>
@@ -199,11 +203,32 @@ export default function AssinaturaStatus({ onSuccess }) {
     setErroCancelar(null)
     setAvisoDesistencia(null)
     try {
+      if (pendente) {
+        // Tela velha: com a ATIVA no servidor, "desistir" viraria um cancelamento da renovação (200).
+        // Relê logo antes do POST. ponytail: reduz a janela, não a fecha; fechar é do backend.
+        let atual
+        try {
+          atual = await assinaturaService.status()
+        } catch {
+          setErroCancelar(MENSAGEM_ERRO_CANCELAR.erro)
+          return
+        }
+        if (atual?.status !== STATUS.PENDENTE) {
+          setDialogAberto(false)
+          setAvisoDesistencia({
+            titulo: 'A assinatura mudou antes da desistência.',
+            texto: 'Nada foi enviado. Confira abaixo a situação atual.',
+          })
+          setAssinatura(atual)
+          return
+        }
+      }
       const atualizada = await assinaturaService.cancelar(!pendente && podeReembolsar && reembolso)
       setDialogAberto(false)
       // Pagamento aprovado entre abrir o diálogo e confirmar: o backend cancela a ATIVA e
       // devolve `acessoAte`; a mensagem segue o que de fato aconteceu.
-      onSuccess?.(pendente && !atualizada?.acessoAte ? 'Pagamento pendente cancelado.' : mensagemCancelada(atualizada))
+      // T-138 (fortunai#141): o checkout novo só abre quando o Mercado Pago fechar o link antigo.
+      onSuccess?.(pendente && !atualizada?.acessoAte ? `Pagamento pendente cancelado. ${ESPERA_NOVO_CHECKOUT}` : mensagemCancelada(atualizada))
       // O 200 traz o mesmo DTO do GET; sem corpo, relê. Na PENDENTE relê sempre: o
       // pagamento pode ter sido aprovado antes do cancelamento chegar (contrato 3.4).
       if (atualizada?.status && !pendente) setAssinatura(atualizada)
@@ -212,17 +237,17 @@ export default function AssinaturaStatus({ onSuccess }) {
       const motivo = motivoErroAssinatura(error)
       const mensagem = mensagemErro(error)
       // T-137 (fortunai#139): 409 CHECKOUT_EM_ANDAMENTO com `mensagem` = desistência negada; nada mudou.
-      // Estado incerto numa PENDENTE: só 429, 404 e 409 com `codigo` dizem com certeza o que houve.
-      // Qualquer outro erro (sem resposta, 5xx, 409 de conflito de versão) não diz se algo mudou:
+      // Estado incerto numa PENDENTE: só 429, 404 e 409 CHECKOUT_EM_ANDAMENTO/REEMBOLSO_INDISPONIVEL
+      // dizem com certeza o que houve.
+      // Qualquer outro erro (sem resposta, 5xx, 409 de conflito ou com outro código) não diz se algo mudou:
       // a tela pode estar velha (o pagamento pode ter sido aprovado no meio do caminho).
       // Nos dois casos: fecha o diálogo (ele mudaria de sentido com o status novo), diz o que houve,
       // relê o status e deixa a tela seguir o que vier. Nunca repete o POST sozinho. Sem a releitura,
       // um segundo "desistir" numa tela velha mandaria cancelar(false) e o backend, vendo a ATIVA,
       // cancelaria a assinatura que acabou de ser paga.
       const negada = motivo === 'checkout-em-andamento' && mensagem !== null
-      const httpStatus = error?.response?.status
-      const respostaConhecida = httpStatus === 429 || httpStatus === 404
-        || (httpStatus === 409 && Boolean(error?.response?.data?.codigo))
+      const respostaConhecida = ['limite', 'sem-assinatura', 'checkout-em-andamento', 'reembolso-indisponivel']
+        .includes(motivo)
       if (negada || (pendente && !respostaConhecida)) {
         setDialogAberto(false)
         setAvisoDesistencia(negada
@@ -321,7 +346,7 @@ export default function AssinaturaStatus({ onSuccess }) {
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary">
-            {pendente && 'O link de pagamento deixa de valer. Você pode assinar de novo quando quiser.'}
+            {pendente && `O link de pagamento deixa de valer. ${ESPERA_NOVO_CHECKOUT}`}
             {cancelada && podeReembolsar
               && `Reembolso disponível até ${formatar(reembolsoDisponivelAte)}. O acesso Premium termina agora e o valor volta pelo mesmo meio de pagamento.`}
             {!pendente && !cancelada && podeReembolsar && reembolso && 'A assinatura é cancelada com reembolso e o acesso Premium termina agora.'}
