@@ -113,24 +113,24 @@ export default function AssinaturaStatus({ onSuccess }) {
   // em vez de mudar de sentido (ex.: "Desistir" virar "Cancelar assinatura" com o mesmo clique).
   const statusDoDialogoRef = useRef(null)
   const avisoRef = useRef(null)
-  // O diálogo fechou junto com um aviso novo: o foco vai para o aviso, não volta ao botão.
-  // Só os caminhos que criam o aviso ligam; abrir o diálogo desliga (fechar o pedido novo devolve o foco).
-  const fechouComAvisoRef = useRef(false)
+  // Diálogo aberto agora, não no render que agendou a releitura (o usuário pode ter fechado antes de ela voltar).
+  const dialogAbertoRef = useRef(false)
+  useEffect(() => { dialogAbertoRef.current = dialogAberto }, [dialogAberto])
   const fecharComAviso = useCallback((novoAviso) => {
-    fechouComAvisoRef.current = true
     setAvisoDesistencia(novoAviso)
     setDialogAberto(false)
   }, [])
 
-  // `avisarSeMudou`: releitura com o diálogo ainda aberto (409 sem await). Se o status mudou, o diálogo
-  // fecha e o erro dele sumiria sem explicação: avisa fora dele.
+  // `avisarSeMudou`: releitura com o diálogo ainda aberto (409 sem await). Se o status mudou e o diálogo
+  // continua aberto, ele fecha e o erro dele sumiria sem explicação: avisa fora dele. Fechado pelo
+  // usuário antes, não há o que explicar e o foco fica onde está.
   const carregar = useCallback(async ({ avisarSeMudou = false } = {}) => {
     setErro(false)
     setRelendo(true)
     try {
       const nova = await assinaturaService.status()
       if (nova?.status !== statusDoDialogoRef.current) {
-        if (avisarSeMudou) fecharComAviso({ titulo: 'A assinatura mudou.', texto: 'Confira abaixo a situação atual.' })
+        if (avisarSeMudou && dialogAbertoRef.current) fecharComAviso({ titulo: 'A assinatura mudou.', texto: 'Confira abaixo a situação atual.' })
         else setDialogAberto(false)
       }
       setAssinatura(nova)
@@ -143,8 +143,10 @@ export default function AssinaturaStatus({ onSuccess }) {
 
   useEffect(() => { carregar() }, [carregar])
 
-  // Com o diálogo fechado, o foco vai para o aviso: o botão que abriu o diálogo pode ter mudado de
-  // texto ou sumido com o status relido.
+  // Fechar o diálogo devolve o foco ao botão que o abriu (FocusTrap do MUI). Quando o fechamento cria
+  // um aviso novo, este efeito roda depois e move o foco para o aviso: o botão pode ter mudado de texto
+  // ou sumido com o status relido. Fechar o pedido novo com o aviso antigo na tela não muda o aviso,
+  // então o foco fica no botão.
   useEffect(() => {
     if (avisoDesistencia) avisoRef.current?.focus()
   }, [avisoDesistencia])
@@ -207,7 +209,6 @@ export default function AssinaturaStatus({ onSuccess }) {
     setErroCancelar(null)
     setReembolsoIndisponivel(false)
     statusDoDialogoRef.current = status
-    fechouComAvisoRef.current = false
     // O aviso anterior fica: é ele que explica por que o pedido novo segue outras regras.
     setDialogAberto(true)
   }
@@ -347,9 +348,6 @@ export default function AssinaturaStatus({ onSuccess }) {
       <Dialog
         open={dialogAberto}
         onClose={() => !cancelando && setDialogAberto(false)}
-        // Fechou junto com um aviso novo: o foco vai para ele (efeito acima). Fora isso (ex.: "Manter
-        // assinatura" ou Esc no pedido novo com o aviso antigo na tela), volta ao botão que abriu.
-        disableRestoreFocus={fechouComAvisoRef.current}
         maxWidth="xs"
         fullWidth
       >
