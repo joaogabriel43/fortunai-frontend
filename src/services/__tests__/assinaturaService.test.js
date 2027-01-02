@@ -88,6 +88,21 @@ describe('motivoErroAssinatura', () => {
       expect(motivoErroAssinatura(erroHttp(status, data))).toBe(esperado)
     })
   })
+
+  // Revisão do PR #92: o 502/504/520/524 do túnel da Cloudflare não traz `codigo` e não quer dizer
+  // que o Mercado Pago falhou nem que nada mudou no backend.
+  describe('regressão: 5xx do proxy sem código virava "gateway"', () => {
+    it.each([
+      [502, undefined],
+      [502, {}],
+      [502, { erro: 'Bad Gateway' }],
+      [504, undefined],
+      [520, undefined],
+      [524, undefined],
+    ])('%i %j vira erro', (status, data) => {
+      expect(motivoErroAssinatura(erroHttp(status, data))).toBe('erro')
+    })
+  })
 })
 
 describe('codigoErro', () => {

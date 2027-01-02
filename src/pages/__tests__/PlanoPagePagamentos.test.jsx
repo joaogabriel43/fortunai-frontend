@@ -425,12 +425,14 @@ describe('PlanoPage: 409 TERMOS_PENDENTES no checkout (fortunai#71)', () => {
     })
   })
 
-  it('500 no checkout: erro genérico, sem modal e sem consultar o consentimento', async () => {
+  // Revisão do PR #92: um 5xx pode ter criado o checkout, então o texto é o neutro (não "tente novamente").
+  it('500 no checkout: mensagem neutra, sem modal e sem consultar o consentimento', async () => {
     assinaturaService.iniciar.mockRejectedValue(erroHttp(500, { status: 500, erro: 'ERRO_INTERNO' }))
     renderPage()
     await userEvent.click(await botaoPronto(ANUAL))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível abrir o pagamento agora. Tente novamente.')
+    expect(await screen.findByRole('alert'))
+      .toHaveTextContent('Não foi possível confirmar o pedido agora. Confira seu plano antes de tentar de novo.')
     expect(screen.queryByTestId('consentimento-titulo')).not.toBeInTheDocument()
     expect(api.get).toHaveBeenCalledTimes(0)
     expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
@@ -830,6 +832,32 @@ describe('contrato T-119 (fortunai#137): mensagens do checkout', () => {
       expect(assign).toHaveBeenCalledWith(URL_MP)
       await avancar(60000)
       expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+    })
+
+    describe('regressão: 5xx do proxy no checkout culpava o Mercado Pago', () => {
+      // Só o GATEWAY_INDISPONIVEL do backend diz que o Mercado Pago falhou. O 502/504/520/524 do
+      // túnel não traz `codigo` e o checkout pode ter sido criado: relê o plano e não oferece repetir.
+      const MSG_NEUTRA = 'Não foi possível confirmar o pedido agora. Confira seu plano antes de tentar de novo.'
+      it.each([
+        ['502 sem codigo', 502, undefined],
+        ['504 sem codigo', 504, {}],
+        ['520 sem codigo', 520, undefined],
+        ['524 sem codigo', 524, undefined],
+        ['500 ERRO_INTERNO', 500, { erro: 'ERRO_INTERNO' }],
+      ])('%s: mensagem neutra, relê o plano e não repete', async (_nome, status, data) => {
+        const recarregar = vi.fn().mockResolvedValue(undefined)
+        usePlano.mockReturnValue({
+          plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: false, recarregar,
+        })
+        await primeiroPostRecusado(comHeaders(status, data))
+
+        expect(screen.getByText(MSG_NEUTRA)).toBeInTheDocument()
+        expect(screen.queryByText(MSG_GATEWAY)).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Tentar de novo' })).not.toBeInTheDocument()
+        expect(recarregar).toHaveBeenCalledTimes(1)
+        await avancar(60000)
+        expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+      })
     })
 
     it('outros erros não oferecem "Tentar de novo"', async () => {
