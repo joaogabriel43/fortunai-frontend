@@ -80,6 +80,8 @@ const MENSAGEM_ERRO_ASSINATURA = {
   limite: MENSAGEM_LIMITE,
   'checkout-em-andamento': 'O pagamento ainda está sendo preparado. Tente de novo em alguns instantes.',
   'checkout-substituido': 'O pagamento anterior foi encerrado. Escolha o plano e comece de novo.',
+  // Sem resposta ou 5xx sem código: o checkout pode ter sido criado, então não pede para repetir já.
+  incerto: 'Não foi possível confirmar o pedido agora. Confira seu plano antes de tentar de novo.',
   erro: 'Não foi possível abrir o pagamento agora. Tente novamente.',
 }
 
@@ -122,7 +124,7 @@ const lerVersoesVigentes = async () => {
  * Botões de checkout: pedem o link ao backend e saem para o Mercado Pago.
  * `ofertas`: undefined carregando, null quando a consulta falhou, ou a resposta do backend.
  */
-function BotoesAssinatura({ isPremium, ofertas, recarregar }) {
+function BotoesAssinatura({ isPremium, ofertas, recarregar, onAviso }) {
   const [iniciando, setIniciando] = useState(null)
   const [erro, setErro] = useState('')
   // 502: ciclo que o "Tentar de novo" repete (só no clique), ou null.
@@ -171,11 +173,17 @@ function BotoesAssinatura({ isPremium, ofertas, recarregar }) {
   const assinar = async (ciclo, jaAceitou = false, repeticao = 0) => {
     setErro('')
     setRepetirCiclo(null)
+    onAviso?.('')
     setIniciando(ciclo)
     try {
       const { checkoutUrl } = await assinaturaService.iniciar(ciclo)
       if (!montadoRef.current) return
-      if (!isCheckoutUrlConfiavel(checkoutUrl)) throw new Error('checkoutUrl fora do Mercado Pago')
+      if (!isCheckoutUrlConfiavel(checkoutUrl)) {
+        // Fora do `catch`: não é falta de resposta do backend, é uma resposta em que não confiamos.
+        setErro(MENSAGEM_ERRO_ASSINATURA.erro)
+        setIniciando(null)
+        return
+      }
       // Fica em "iniciando" de propósito: a página está saindo para o checkout.
       window.location.assign(checkoutUrl)
     } catch (error) {
@@ -211,16 +219,20 @@ function BotoesAssinatura({ isPremium, ofertas, recarregar }) {
         }, esperaCheckoutEmAndamento(error))
         return
       }
-      // Sem resposta (rede caiu, pedido abortado): o checkout pode ter sido criado ou o pagamento
-      // aprovado no backend. Relê o plano em vez de repetir o POST.
-      const semResposta = !error?.response
-      if (bloqueado || semResposta
+      // Estado incerto: sem resposta (rede caiu, pedido abortado) ou 5xx sem o código
+      // GATEWAY_INDISPONIVEL, venha de onde vier. O checkout pode ter sido criado: relê o plano, não repete o POST
+      // e não culpa o Mercado Pago (só GATEWAY_INDISPONIVEL diz isso, e vira 'gateway').
+      const incerto = !error?.response || (error.response.status >= 500 && motivo === 'erro')
+      if (bloqueado || incerto
         || motivo === 'checkout-substituido' || motivo === 'conflito-versao' || motivo === 'conflito') {
         // O estado mudou no backend: relê o plano. Falha na releitura não muda a mensagem.
         Promise.resolve().then(() => recarregar?.()).catch(() => {})
       }
+      // Bloqueio e estado incerto vão para o aviso da página: com a releitura falhando, os botões
+      // somem (gate do `erroPlano`) e a mensagem do backend não pode sumir junto.
       if (motivo === 'limite') setErro(mensagemLimite(error, mensagem ?? MENSAGEM_ERRO_ASSINATURA.limite))
-      else if (bloqueado) setErro(mensagem)
+      else if (bloqueado) onAviso?.(mensagem)
+      else if (incerto) onAviso?.(MENSAGEM_ERRO_ASSINATURA.incerto)
       else setErro(MENSAGEM_ERRO_ASSINATURA[motivo] ?? MENSAGEM_ERRO_ASSINATURA.erro)
       if (motivo === 'gateway') setRepetirCiclo(ciclo)
       setIniciando(null)
@@ -346,6 +358,9 @@ const PlanoPage = () => {
   const liberado = pagamentos === true
   const [ofertas, setOfertas] = useState(undefined)
   const [tentando, setTentando] = useState(false)
+  // Mensagem do checkout que pede releitura (409 com `mensagem`, estado incerto). Fica aqui, fora dos
+  // botões, para continuar na tela se a releitura falhar e os botões forem desmontados.
+  const [avisoCheckout, setAvisoCheckout] = useState('')
   // Com o status falhando ou carregando, `plano` é só o padrão 'FREE': não afirmar plano nenhum.
   const planoConhecido = !loading && !erroPlano
 
@@ -470,6 +485,9 @@ const PlanoPage = () => {
             <ListaRecursos itens={FEATURES_PREMIUM} />
             {/* Sem saber o plano (carregando ou /plano/status falhou) não há botão de checkout:
                 um assinante Premium veria "Assinar". */}
+            {liberado && avisoCheckout && (
+              <Alert severity="warning" role="alert" sx={{ mt: 3 }}>{avisoCheckout}</Alert>
+            )}
             {(pagamentos === null || (liberado && loading)) && (
               <Skeleton variant="rounded" height={44} sx={{ mt: 3, borderRadius: '10px' }} aria-label="Carregando planos" />
             )}
@@ -487,7 +505,7 @@ const PlanoPage = () => {
                 Não foi possível confirmar seu plano agora.
               </Alert>
             )}
-            {liberado && !loading && !erroPlano && <BotoesAssinatura isPremium={isPremium} ofertas={ofertas} recarregar={recarregar} />}
+            {liberado && !loading && !erroPlano && <BotoesAssinatura isPremium={isPremium} ofertas={ofertas} recarregar={recarregar} onAviso={setAvisoCheckout} />}
             {pagamentos === false && (
               <Button
                 variant="contained"

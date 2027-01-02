@@ -476,7 +476,7 @@ describe('AssinaturaStatus', () => {
     })
 
     // A PENDENTE saiu daqui (revisão do PR #92): 409 sem `codigo` numa PENDENTE é estado incerto e
-    // cai no bloco "regressão: 5xx do proxy na desistência deixava a tela velha aberta".
+    // cai no bloco "regressão: 5xx na desistência deixava a tela velha aberta".
     it.each([
       ['ATIVA', mensalAtiva, 'Cancelar assinatura', 'Confirmar cancelamento'],
     ])('409 Conflito sem codigo (%s): relê o status e mostra a mensagem genérica', async (_, fixture, abrir, confirmar) => {
@@ -601,9 +601,8 @@ describe('AssinaturaStatus', () => {
       expect(assinaturaService.cancelar).toHaveBeenCalledTimes(1)
     })
 
-    describe('regressão: 5xx do proxy na desistência deixava a tela velha aberta', () => {
-      // Numa PENDENTE o backend nunca devolve 502 (falha do gateway vem como 409 com mensagem): um 5xx
-      // é do proxy e o pagamento pode ter sido aprovado. Um segundo "Confirmar desistência" mandaria
+    describe('regressão: 5xx na desistência deixava a tela velha aberta', () => {
+      // Um 5xx numa PENDENTE não diz se algo mudou (o pagamento pode ter sido aprovado). Um segundo "Confirmar desistência" mandaria
       // cancelar(false) e o backend, vendo a ATIVA, cancelaria a assinatura recém-paga.
       it.each([
         ['502 sem codigo', semCodigo(502)],

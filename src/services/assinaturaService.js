@@ -27,6 +27,12 @@ export const CODIGO_REEMBOLSO_INDISPONIVEL = 'REEMBOLSO_INDISPONIVEL'
 /** Código do 409 do checkout quando falta aceitar a versão vigente dos termos (fortunai#71). */
 export const CODIGO_TERMOS_PENDENTES = 'TERMOS_PENDENTES'
 
+/** Código do 502 do backend quando o Mercado Pago falhou ou não respondeu. */
+export const CODIGO_GATEWAY_INDISPONIVEL = 'GATEWAY_INDISPONIVEL'
+
+/** Código do 502 do cancelamento quando o Mercado Pago não confirmou o cancelamento. */
+export const CODIGO_ASSINATURA_NAO_CANCELADA = 'ASSINATURA_NAO_CANCELADA'
+
 /** Código do 409 do checkout quando o usuário já tem assinatura em vigor. */
 export const CODIGO_ASSINATURA_VIGENTE = 'ASSINATURA_VIGENTE'
 
@@ -75,7 +81,11 @@ export const motivoErroAssinatura = (error) => {
   const status = error?.response?.status
   const codigo = codigoErro(error)
   if (status === 503 && codigo === CODIGO_PAGAMENTOS_DESABILITADOS) return 'desabilitado'
-  if (status === 502) return 'gateway'
+  // Só o código do backend diz que o Mercado Pago falhou. Um 5xx sem esse código não diz de onde
+  // veio nem garante que nada mudou: vira 'erro'.
+  if (status === 502 && (codigo === CODIGO_GATEWAY_INDISPONIVEL || codigo === CODIGO_ASSINATURA_NAO_CANCELADA)) {
+    return 'gateway'
+  }
   if (status === 409) {
     if (codigo === CODIGO_REEMBOLSO_INDISPONIVEL) return 'reembolso-indisponivel'
     if (codigo === CODIGO_TERMOS_PENDENTES) return 'termos-pendentes'
@@ -171,6 +181,8 @@ export const assinaturaService = {
    * Erros: 404 (nada a cancelar), 409 REEMBOLSO_INDISPONIVEL (fora dos 7 dias),
    * 409 genérico (conflito de versão), 502 (Mercado Pago fora; nada mudou), 503.
    * Numa PENDENTE (T-137): 409 CHECKOUT_EM_ANDAMENTO com `mensagem` = desistência negada; nada mudou.
+   * Qualquer 5xx numa PENDENTE (o 502 inclusive, se o servidor já tiver a ATIVA) não diz o que houve:
+   * a tela relê o status.
    */
   cancelar: (solicitarReembolso) =>
     api.post('/plano/assinatura/cancelar', { solicitarReembolso }).then((r) => r.data),

@@ -89,9 +89,9 @@ describe('motivoErroAssinatura', () => {
     })
   })
 
-  // Revisão do PR #92: o 502/504/520/524 do túnel da Cloudflare não traz `codigo` e não quer dizer
-  // que o Mercado Pago falhou nem que nada mudou no backend.
-  describe('regressão: 5xx do proxy sem código virava "gateway"', () => {
+  // Revisão do PR #92: um 5xx sem `codigo` não quer dizer que o Mercado Pago falhou nem que
+  // nada mudou no backend.
+  describe('regressão: 5xx sem código virava "gateway"', () => {
     it.each([
       [502, undefined],
       [502, {}],

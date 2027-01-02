@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert, AlertTitle, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions,
   DialogContent, DialogTitle, FormControlLabel, Skeleton, Typography,
@@ -104,21 +104,39 @@ export default function AssinaturaStatus({ onSuccess }) {
   const [reembolsoIndisponivel, setReembolsoIndisponivel] = useState(false)
   // Desistência da PENDENTE sem efeito confirmado (T-137): { titulo, texto } fora do diálogo, ou null.
   const [avisoDesistencia, setAvisoDesistencia] = useState(null)
+  // Releitura do status em curso: o botão de fora fica desativado até saber o status novo.
+  const [relendo, setRelendo] = useState(false)
+  // Status da assinatura quando o diálogo abriu: se a releitura trouxer outro, o diálogo fecha
+  // em vez de mudar de sentido (ex.: "Desistir" virar "Cancelar assinatura" com o mesmo clique).
+  const statusDoDialogoRef = useRef(null)
+  const avisoRef = useRef(null)
 
   const carregar = useCallback(async () => {
     setErro(false)
+    setRelendo(true)
     try {
-      setAssinatura(await assinaturaService.status())
+      const nova = await assinaturaService.status()
+      if (nova?.status !== statusDoDialogoRef.current) setDialogAberto(false)
+      setAssinatura(nova)
     } catch {
       setErro(true)
+    } finally {
+      setRelendo(false)
     }
   }, [])
 
   useEffect(() => { carregar() }, [carregar])
 
-  // Fica visível qualquer que seja o status relido, inclusive com a releitura falhando.
+  // Com o diálogo fechado, o foco vai para o aviso: o botão que abriu o diálogo pode ter mudado de
+  // texto ou sumido com o status relido.
+  useEffect(() => {
+    if (avisoDesistencia) avisoRef.current?.focus()
+  }, [avisoDesistencia])
+
+  // Uma instância só, sempre o primeiro filho do mesmo <Box> raiz (com status ou com a releitura
+  // falhando): o React a mantém e o leitor de tela não anuncia o aviso duas vezes.
   const aviso = avisoDesistencia && (
-    <Alert severity="warning" sx={{ mb: '16px' }}>
+    <Alert severity="warning" ref={avisoRef} tabIndex={-1} sx={{ mb: '16px' }}>
       <AlertTitle>{avisoDesistencia.titulo}</AlertTitle>
       <span>{avisoDesistencia.texto}</span>
     </Alert>
@@ -171,13 +189,15 @@ export default function AssinaturaStatus({ onSuccess }) {
     setReembolso(cancelada)
     setErroCancelar(null)
     setReembolsoIndisponivel(false)
-    setAvisoDesistencia(null)
+    statusDoDialogoRef.current = status
+    // O aviso anterior fica: é ele que explica por que o pedido novo segue outras regras.
     setDialogAberto(true)
   }
 
   const confirmarCancelamento = async () => {
     setCancelando(true)
     setErroCancelar(null)
+    setAvisoDesistencia(null)
     try {
       const atualizada = await assinaturaService.cancelar(!pendente && podeReembolsar && reembolso)
       setDialogAberto(false)
@@ -192,12 +212,18 @@ export default function AssinaturaStatus({ onSuccess }) {
       const motivo = motivoErroAssinatura(error)
       const mensagem = mensagemErro(error)
       // T-137 (fortunai#139): 409 CHECKOUT_EM_ANDAMENTO com `mensagem` = desistência negada; nada mudou.
-      // Sem resposta (rede caiu, pedido abortado) numa PENDENTE: não se sabe o que o backend aplicou.
+      // Estado incerto numa PENDENTE: só 429, 404 e 409 com `codigo` dizem com certeza o que houve.
+      // Qualquer outro erro (sem resposta, 5xx, 409 de conflito de versão) não diz se algo mudou:
+      // a tela pode estar velha (o pagamento pode ter sido aprovado no meio do caminho).
       // Nos dois casos: fecha o diálogo (ele mudaria de sentido com o status novo), diz o que houve,
       // relê o status e deixa a tela seguir o que vier. Nunca repete o POST sozinho. Sem a releitura,
-      // um segundo "desistir" numa tela velha cancelaria a assinatura que acabou de ser paga.
+      // um segundo "desistir" numa tela velha mandaria cancelar(false) e o backend, vendo a ATIVA,
+      // cancelaria a assinatura que acabou de ser paga.
       const negada = motivo === 'checkout-em-andamento' && mensagem !== null
-      if (negada || (pendente && !error?.response)) {
+      const httpStatus = error?.response?.status
+      const respostaConhecida = httpStatus === 429 || httpStatus === 404
+        || (httpStatus === 409 && Boolean(error?.response?.data?.codigo))
+      if (negada || (pendente && !respostaConhecida)) {
         setDialogAberto(false)
         setAvisoDesistencia(negada
           ? { titulo: 'A desistência não foi aceita.', texto: mensagem }
@@ -273,13 +299,21 @@ export default function AssinaturaStatus({ onSuccess }) {
           variant="outlined"
           color="error"
           onClick={abrirDialog}
+          disabled={cancelando || relendo}
           sx={{ mt: '16px', textTransform: 'none' }}
         >
           {pendente ? 'Desistir do pagamento pendente' : cancelada ? 'Pedir reembolso' : 'Cancelar assinatura'}
         </Button>
       )}
 
-      <Dialog open={dialogAberto} onClose={() => !cancelando && setDialogAberto(false)} maxWidth="xs" fullWidth>
+      <Dialog
+        open={dialogAberto}
+        onClose={() => !cancelando && setDialogAberto(false)}
+        // Com aviso, o foco vai para ele (efeito acima), não de volta ao botão que abriu o diálogo.
+        disableRestoreFocus={avisoDesistencia !== null}
+        maxWidth="xs"
+        fullWidth
+      >
         <DialogTitle>
           <Typography variant="h6" component="span">
             {pendente ? 'Desistir do pagamento pendente?' : cancelada ? 'Pedir reembolso?' : 'Cancelar assinatura?'}

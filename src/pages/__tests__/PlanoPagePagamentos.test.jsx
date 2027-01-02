@@ -780,7 +780,9 @@ describe('contrato T-119 (fortunai#137): mensagens do checkout', () => {
         plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: false, recarregar,
       })
       await primeiroPostRecusado(Object.assign(new Error('timeout of 0ms exceeded'), { code: 'ECONNABORTED' }))
-      expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível abrir o pagamento agora. Tente novamente.')
+      // Revisão do PR #92: o checkout pode ter sido criado, então o texto é o neutro.
+      expect(screen.getByRole('alert'))
+        .toHaveTextContent('Não foi possível confirmar o pedido agora. Confira seu plano antes de tentar de novo.')
       expect(recarregar).toHaveBeenCalledTimes(1)
       await avancar(120000)
       expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
@@ -834,9 +836,9 @@ describe('contrato T-119 (fortunai#137): mensagens do checkout', () => {
       expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
     })
 
-    describe('regressão: 5xx do proxy no checkout culpava o Mercado Pago', () => {
-      // Só o GATEWAY_INDISPONIVEL do backend diz que o Mercado Pago falhou. O 502/504/520/524 do
-      // túnel não traz `codigo` e o checkout pode ter sido criado: relê o plano e não oferece repetir.
+    describe('regressão: 5xx sem código no checkout culpava o Mercado Pago', () => {
+      // Só o GATEWAY_INDISPONIVEL do backend diz que o Mercado Pago falhou. Um 5xx sem esse código
+      // não diz se o checkout foi criado: relê o plano e não oferece repetir.
       const MSG_NEUTRA = 'Não foi possível confirmar o pedido agora. Confira seu plano antes de tentar de novo.'
       it.each([
         ['502 sem codigo', 502, undefined],
