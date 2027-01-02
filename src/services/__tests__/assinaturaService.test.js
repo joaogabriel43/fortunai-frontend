@@ -82,7 +82,9 @@ describe('motivoErroAssinatura', () => {
       [409, { codigo: 'REEMBOLSO_INDISPONIVEL', erro: 'REEMBOLSO_INDISPONIVEL' }, 'reembolso-indisponivel'],
       [404, { codigo: 'ASSINATURA_NAO_ENCONTRADA', erro: 'ASSINATURA_NAO_ENCONTRADA' }, 'sem-assinatura'],
       [502, { codigo: 'GATEWAY_INDISPONIVEL', erro: 'GATEWAY_INDISPONIVEL' }, 'gateway'],
-      [502, { codigo: 'ASSINATURA_NAO_CANCELADA', erro: 'ASSINATURA_NAO_CANCELADA' }, 'gateway'],
+      // Revisão do PR #92: ASSINATURA_NAO_CANCELADA só sai do DELETE /api/conta (exclusão de conta),
+      // nunca do POST /cancelar nem do checkout. Aqui não é o Mercado Pago fora: cai no estado incerto.
+      [502, { codigo: 'ASSINATURA_NAO_CANCELADA', erro: 'ASSINATURA_NAO_CANCELADA' }, 'erro'],
       [429, { codigo: 'RATE_LIMIT', erro: 'RATE_LIMIT' }, 'limite'],
     ])('%i %j vira %s', (status, data, esperado) => {
       expect(motivoErroAssinatura(erroHttp(status, data))).toBe(esperado)
