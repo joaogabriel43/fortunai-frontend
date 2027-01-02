@@ -148,7 +148,7 @@ describe('PlanoPage com pagamentos liberados', () => {
     [erroHttp(409, { erro: 'Conflito' }), 'Não foi possível abrir o pagamento agora. Tente novamente.'],
     [erroHttp(429), 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'],
     [erroHttp(503, { erro: 'PAGAMENTOS_DESABILITADOS' }), 'indisponível no momento'],
-    [erroHttp(502, { erro: 'GATEWAY_INDISPONIVEL' }), 'O Mercado Pago não respondeu agora'],
+    [erroHttp(502, { erro: 'GATEWAY_INDISPONIVEL' }), 'O Mercado Pago não respondeu. Nada foi cobrado nem liberado.'],
   ])('mostra a mensagem certa para o erro %#', async (erro, trecho) => {
     assinaturaService.iniciar.mockRejectedValue(erro)
     renderPage()
@@ -240,7 +240,7 @@ describe('PlanoPage: 409 TERMOS_PENDENTES no checkout (fortunai#71)', () => {
     await abrirModal()
     await aceitar()
     expect(await screen.findByRole('alert'))
-      .toHaveTextContent('O Mercado Pago não respondeu agora. Tente novamente em instantes.')
+      .toHaveTextContent('O Mercado Pago não respondeu. Nada foi cobrado nem liberado.')
     expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
   })
 
@@ -698,5 +698,135 @@ describe('regressão: 429 do checkout ignorava o retry-after', () => {
     renderPage()
     await userEvent.click(await botaoPronto(ANUAL))
     expect(await screen.findByRole('alert')).toHaveTextContent('Muitas tentativas. Tente novamente em 2 minutos.')
+  })
+})
+
+describe('contrato T-119 (fortunai#137): mensagens do checkout', () => {
+  const URL_MP = 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=abc'
+  // Textos do backend (AssinaturaCheckoutService, fortunai#137): a tela mostra como vêm.
+  const MSG_EM_ANALISE = 'Já existe um pagamento em aberto para esta assinatura. '
+    + 'Conclua esse pagamento ou aguarde a confirmação dele antes de tentar de novo.'
+  const MSG_CONSULTA_FALHOU = 'Não foi possível confirmar agora se já existe um pagamento em '
+    + 'aberto para esta assinatura. Tente de novo em alguns minutos.'
+  const MSG_GATEWAY = 'O Mercado Pago não respondeu. Nada foi cobrado nem liberado.'
+  const comHeaders = (status, data, headers = {}) =>
+    Object.assign(new Error('http'), { response: { status, data, headers } })
+  const emAndamento = (mensagem) => comHeaders(409, {
+    status: 409, erro: 'CHECKOUT_EM_ANDAMENTO', codigo: 'CHECKOUT_EM_ANDAMENTO', ...(mensagem ? { mensagem } : {}),
+  }, { 'retry-after': '3' })
+  const avancar = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+  /** Clica com o relógio real; o primeiro POST só é recusado depois, já com o relógio falso. */
+  const primeiroPostRecusado = async (erro) => {
+    let rejeitar
+    assinaturaService.iniciar.mockReturnValueOnce(new Promise((_resolve, reject) => { rejeitar = reject }))
+    renderPage()
+    await userEvent.click(await botaoPronto(ANUAL))
+    vi.useFakeTimers()
+    await act(async () => { rejeitar(erro) })
+  }
+
+  afterEach(() => vi.useRealTimers())
+
+  describe('caso 1: pedido bloqueado mostra o motivo e não se repete sozinho', () => {
+    it.each([
+      ['pagamento em aberto', MSG_EM_ANALISE],
+      ['consulta com falha', MSG_CONSULTA_FALHOU],
+    ])('409 CHECKOUT_EM_ANDAMENTO com mensagem (%s): mostra a mensagem e não repete o POST', async (_nome, mensagem) => {
+      assinaturaService.iniciar.mockResolvedValue({ assinaturaId: 1, checkoutUrl: URL_MP })
+      await primeiroPostRecusado(emAndamento(mensagem))
+
+      expect(screen.getByRole('alert')).toHaveTextContent(mensagem)
+      expect(screen.getByText(mensagem)).toBeInTheDocument()
+      // O Retry-After: 3 não é o prazo real: não vira texto na tela.
+      expect(screen.queryByText(/3 segundos/)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: ANUAL })).toBeEnabled()
+
+      await avancar(60000)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+      expect(assign).toHaveBeenCalledTimes(0)
+    })
+
+    it('duplo clique seguido de 409 com mensagem: para na mensagem, sem terceira tentativa', async () => {
+      assinaturaService.iniciar.mockRejectedValue(emAndamento(MSG_EM_ANALISE))
+      await primeiroPostRecusado(emAndamento())
+
+      await avancar(3000)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+      expect(screen.getByText(MSG_EM_ANALISE)).toBeInTheDocument()
+      await avancar(60000)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+    })
+
+    it('429 RATE_LIMIT: mostra o motivo e o prazo do Retry-After, sem repetir o POST', async () => {
+      await primeiroPostRecusado(comHeaders(429, {
+        erro: 'RATE_LIMIT', mensagem: 'Muitas tentativas. Tente novamente em 3600 segundos.',
+      }, { 'retry-after': '3600' }))
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Muitas tentativas. Tente novamente em 60 minutos.')
+      await avancar(3601 * 1000)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+    })
+
+    it('429 sem Retry-After legível: mostra a mensagem do backend', async () => {
+      assinaturaService.iniciar.mockRejectedValue(comHeaders(429, {
+        erro: 'RATE_LIMIT', mensagem: 'Muitas tentativas. Tente novamente em 3600 segundos.',
+      }))
+      renderPage()
+      await userEvent.click(await botaoPronto(ANUAL))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Muitas tentativas. Tente novamente em 3600 segundos.')
+    })
+  })
+
+  describe('caso 2: Mercado Pago sem resposta', () => {
+    it('502: diz que nada foi cobrado nem liberado e só repete no clique de "Tentar de novo"', async () => {
+      assinaturaService.iniciar.mockResolvedValue({ assinaturaId: 1, checkoutUrl: URL_MP })
+      await primeiroPostRecusado(comHeaders(502, { erro: 'GATEWAY_INDISPONIVEL', codigo: 'GATEWAY_INDISPONIVEL' }))
+
+      expect(screen.getByText(MSG_GATEWAY)).toBeInTheDocument()
+      await avancar(60000)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' })) })
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+      expect(assinaturaService.iniciar).toHaveBeenNthCalledWith(2, 'ANUAL')
+      expect(assign).toHaveBeenCalledWith(URL_MP)
+      await avancar(60000)
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(2)
+    })
+
+    it('outros erros não oferecem "Tentar de novo"', async () => {
+      assinaturaService.iniciar.mockRejectedValue(emAndamento(MSG_EM_ANALISE))
+      renderPage()
+      await userEvent.click(await botaoPronto(ANUAL))
+      await screen.findByText(MSG_EM_ANALISE)
+      expect(screen.queryByRole('button', { name: 'Tentar de novo' })).not.toBeInTheDocument()
+    })
+  })
+
+  describe('caso 4: espera longa', () => {
+    it('com o POST em curso, o botão fica desativado, aria-busy e com aviso de processamento', async () => {
+      let rejeitar
+      assinaturaService.iniciar.mockReturnValueOnce(new Promise((_resolve, reject) => { rejeitar = reject }))
+      renderPage()
+      await userEvent.click(await botaoPronto(ANUAL))
+
+      const botao = screen.getByRole('button', { name: ANUAL })
+      expect(botao).toBeDisabled()
+      expect(botao).toHaveAttribute('aria-busy', 'true')
+      expect(screen.getByRole('status')).toHaveTextContent('Processando…')
+
+      await act(async () => { rejeitar(comHeaders(500, { erro: 'ERRO_INTERNO' })) })
+      expect(botao).toBeEnabled()
+      expect(botao).not.toHaveAttribute('aria-busy', 'true')
+      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    })
+
+    it('na espera automática do duplo clique o aviso de processamento continua', async () => {
+      assinaturaService.iniciar.mockResolvedValue({ assinaturaId: 1, checkoutUrl: URL_MP })
+      await primeiroPostRecusado(emAndamento())
+      expect(screen.getByRole('button', { name: ANUAL })).toHaveAttribute('aria-busy', 'true')
+      expect(screen.getByRole('status')).toHaveTextContent('Processando…')
+    })
   })
 })

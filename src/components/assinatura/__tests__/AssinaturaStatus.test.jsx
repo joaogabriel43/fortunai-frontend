@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
@@ -488,6 +488,126 @@ describe('AssinaturaStatus', () => {
       await userEvent.click(screen.getByRole('button', { name: confirmar }))
       expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível cancelar agora. Tente novamente.')
       await waitFor(() => expect(assinaturaService.status).toHaveBeenCalledTimes(2))
+    })
+  })
+
+  describe('contrato T-137 (fortunai#139): desistência negada', () => {
+    const pendente = {
+      status: 'PENDENTE', ciclo: 'MENSAL', acessoAte: null, proximaCobrancaEm: null,
+      reembolsoDisponivelAte: null, cancelavel: false,
+    }
+    // Textos do backend (AssinaturaCancelamentoService, fortunai#139): a tela mostra como vêm.
+    const MSG_EM_ANALISE = 'Já existe um pagamento em aberto para esta assinatura, então ainda não '
+      + 'dá para desistir dela. Conclua esse pagamento ou aguarde a confirmação dele.'
+    const MSG_APROVADO_E_ATIVA = 'O pagamento desta assinatura foi aprovado e o seu Premium já está '
+      + 'ativo. A desistência não foi aplicada. Se quiser cancelar ou pedir reembolso, faça um novo pedido.'
+    const negada = (mensagem) => Object.assign(new Error('http'), {
+      response: {
+        status: 409,
+        data: { status: 409, erro: 'CHECKOUT_EM_ANDAMENTO', codigo: 'CHECKOUT_EM_ANDAMENTO', mensagem },
+        headers: { 'retry-after': '3' },
+      },
+    })
+    const desistir = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Desistir do pagamento pendente' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Confirmar desistência' }))
+    }
+
+    afterEach(() => vi.useRealTimers())
+
+    it('pagamento em análise: diz que não foi aceita e por quê, relê uma vez e continua pendente', async () => {
+      const onSuccess = vi.fn()
+      assinaturaService.status.mockResolvedValue(pendente)
+      assinaturaService.cancelar.mockRejectedValue(negada(MSG_EM_ANALISE))
+      renderStatus(onSuccess)
+      await desistir()
+
+      expect(await screen.findByText('A desistência não foi aceita.')).toBeInTheDocument()
+      expect(screen.getByText(MSG_EM_ANALISE)).toBeInTheDocument()
+      await waitFor(() => expect(assinaturaService.status).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(screen.getByText('Aguardando pagamento')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Desistir do pagamento pendente' })).toBeEnabled()
+      expect(onSuccess).not.toHaveBeenCalled()
+
+      // Não repete sozinho pelo Retry-After.
+      vi.useFakeTimers()
+      await act(async () => { await vi.advanceTimersByTimeAsync(60000) })
+      expect(assinaturaService.cancelar).toHaveBeenCalledTimes(1)
+      expect(assinaturaService.status).toHaveBeenCalledTimes(2)
+    })
+
+    it('pagamento aprovado: a releitura volta ATIVA e a tela sai do estado pendente', async () => {
+      assinaturaService.status.mockResolvedValueOnce(pendente).mockResolvedValueOnce(mensalAtiva)
+      assinaturaService.cancelar.mockRejectedValue(negada(MSG_APROVADO_E_ATIVA))
+      renderStatus()
+      await desistir()
+
+      expect(await screen.findByText('Ativa')).toBeInTheDocument()
+      expect(screen.getByText('A desistência não foi aceita.')).toBeInTheDocument()
+      expect(screen.getByText(MSG_APROVADO_E_ATIVA)).toBeInTheDocument()
+      expect(screen.queryByText('Aguardando pagamento')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Desistir do pagamento pendente' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(assinaturaService.status).toHaveBeenCalledTimes(2)
+      expect(assinaturaService.cancelar).toHaveBeenCalledTimes(1)
+    })
+
+    it('pagamento aprovado na mensal já cancelada: segue o status relido (CANCELADA com acesso), sem supor ATIVA', async () => {
+      const canceladaComAcesso = { ...pendente, status: 'CANCELADA', acessoAte: '2027-02-10T23:59:59-03:00' }
+      assinaturaService.status.mockResolvedValueOnce(pendente).mockResolvedValueOnce(canceladaComAcesso)
+      assinaturaService.cancelar.mockRejectedValue(negada(MSG_APROVADO_E_ATIVA))
+      renderStatus()
+      await desistir()
+
+      expect(await screen.findByText('10 de fevereiro de 2027')).toBeInTheDocument()
+      expect(screen.getByText(MSG_APROVADO_E_ATIVA)).toBeInTheDocument()
+      expect(screen.queryByText('Aguardando pagamento')).not.toBeInTheDocument()
+      expect(screen.queryByText('Ativa')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Desistir do pagamento pendente' })).not.toBeInTheDocument()
+    })
+
+    it('releitura falhando depois do 409: o motivo continua na tela', async () => {
+      assinaturaService.status.mockResolvedValueOnce(pendente).mockRejectedValueOnce(new Error('rede'))
+      assinaturaService.cancelar.mockRejectedValue(negada(MSG_EM_ANALISE))
+      renderStatus()
+      await desistir()
+
+      expect(await screen.findByText('Não foi possível carregar sua assinatura.')).toBeInTheDocument()
+      expect(screen.getByText(MSG_EM_ANALISE)).toBeInTheDocument()
+    })
+
+    it('espera longa: com a desistência em curso, o botão fica desativado, aria-busy e com aviso', async () => {
+      let resolver
+      assinaturaService.status.mockResolvedValue(pendente)
+      assinaturaService.cancelar.mockReturnValueOnce(new Promise((resolve) => { resolver = resolve }))
+      renderStatus()
+      await desistir()
+
+      const confirmar = screen.getByRole('button', { name: 'Confirmar desistência' })
+      expect(confirmar).toBeDisabled()
+      expect(confirmar).toHaveAttribute('aria-busy', 'true')
+      expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('Processando…')
+      expect(screen.getByRole('button', { name: 'Voltar' })).toBeDisabled()
+
+      await act(async () => { resolver({ ...pendente, status: 'CANCELADA' }) })
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('espera longa: depois de um erro o botão volta a ficar ativo', async () => {
+      let rejeitar
+      assinaturaService.status.mockResolvedValue(mensalAtiva)
+      assinaturaService.cancelar.mockReturnValueOnce(new Promise((_resolve, reject) => { rejeitar = reject }))
+      renderStatus()
+      await userEvent.click(await screen.findByRole('button', { name: 'Cancelar assinatura' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Confirmar cancelamento' }))
+      const confirmar = screen.getByRole('button', { name: 'Confirmar cancelamento' })
+      expect(confirmar).toHaveAttribute('aria-busy', 'true')
+
+      await act(async () => { rejeitar(new Error('rede')) })
+      expect(confirmar).toBeEnabled()
+      expect(confirmar).not.toHaveAttribute('aria-busy', 'true')
+      expect(within(screen.getByRole('dialog')).getByRole('status')).toBeEmptyDOMElement()
     })
   })
 
