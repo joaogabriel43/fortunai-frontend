@@ -817,6 +817,25 @@ describe('contrato T-119 (fortunai#137): mensagens do checkout', () => {
       await userEvent.click(await botaoPronto(ANUAL))
       expect(await screen.findByRole('alert')).toHaveTextContent('Muitas tentativas. Tente novamente em 3600 segundos.')
     })
+
+    // T-138 (fortunai#141): depois de desistir de uma PENDENTE ou de trocar de ciclo, o 409 com
+    // `mensagem` vem em qualquer ciclo. O tratamento não depende do ciclo.
+    it.each([
+      ['ANUAL', ANUAL, `${MSG_EM_ANALISE} Se for um Pix, ele vence em até 24 horas depois que o pagamento foi iniciado.`],
+      ['MENSAL', MENSAL, MSG_EM_ANALISE],
+    ])('409 com mensagem no ciclo %s: mostra a mensagem, relê o plano e não repete', async (_ciclo, botao, mensagem) => {
+      const recarregar = vi.fn().mockResolvedValue(undefined)
+      usePlano.mockReturnValue({
+        plano: 'FREE', isPremium: false, isLimitado: vi.fn(() => false), getUso: vi.fn(), loading: false, recarregar,
+      })
+      assinaturaService.iniciar.mockRejectedValue(emAndamento(mensagem))
+      renderPage()
+      await userEvent.click(await botaoPronto(botao))
+      expect(await screen.findByText(mensagem)).toBeInTheDocument()
+      await waitFor(() => expect(recarregar).toHaveBeenCalledTimes(1))
+      expect(assinaturaService.iniciar).toHaveBeenCalledTimes(1)
+      expect(assign).toHaveBeenCalledTimes(0)
+    })
   })
 
   describe('caso 2: Mercado Pago sem resposta', () => {
