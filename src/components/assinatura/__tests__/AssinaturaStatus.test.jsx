@@ -924,6 +924,33 @@ describe('AssinaturaStatus', () => {
       })
     })
 
+    describe('regressão: aviso atrasado roubava o foco depois de o usuário fechar o diálogo', () => {
+      it('diálogo fechado antes da releitura voltar CANCELADA: sem "A assinatura mudou." e o foco fica onde estava', async () => {
+        const canceladaNaJanela = { ...mensalAtiva, status: 'CANCELADA', cancelavel: false, proximaCobrancaEm: null }
+        let resolverReleitura
+        assinaturaService.status
+          .mockResolvedValueOnce(mensalAtiva)
+          .mockReturnValueOnce(new Promise((resolve) => { resolverReleitura = resolve }))
+        assinaturaService.cancelar.mockRejectedValue(semCodigo(409, { erro: 'Conflito' }))
+        renderStatus()
+        await userEvent.click(await screen.findByRole('button', { name: 'Cancelar assinatura' }))
+        await userEvent.click(screen.getByRole('button', { name: 'Confirmar cancelamento' }))
+        expect(await within(screen.getByRole('dialog')).findByRole('alert'))
+          .toHaveTextContent('Não foi possível cancelar agora. Tente novamente.')
+
+        await userEvent.click(screen.getByRole('button', { name: 'Manter assinatura' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+        const focoAntes = document.activeElement
+
+        await act(async () => { resolverReleitura(canceladaNaJanela) })
+        expect(await screen.findByRole('button', { name: 'Pedir reembolso' })).toBeInTheDocument()
+        expect(screen.queryByText('A assinatura mudou.')).not.toBeInTheDocument()
+        expect(document.activeElement).toBe(focoAntes)
+        expect(assinaturaService.status).toHaveBeenCalledTimes(2)
+        expect(assinaturaService.cancelar).toHaveBeenCalledTimes(1)
+      })
+    })
+
     describe('regressão: foco e leitura do aviso depois de fechar o diálogo', () => {
       const alertaDoAviso = () => screen.getByText('A desistência não foi aceita.').closest('.MuiAlert-root')
 
