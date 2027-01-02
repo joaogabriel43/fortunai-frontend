@@ -58,6 +58,15 @@ export const CODIGO_CHECKOUT_SUBSTITUIDO = 'CHECKOUT_SUBSTITUIDO'
 export const codigoErro = (error) => error?.response?.data?.codigo ?? error?.response?.data?.erro
 
 /**
+ * `mensagem` do corpo do erro, pronta para mostrar, ou null (ausente ou vazia). Vem no 429 e,
+ * desde o T-119/T-137 (fortunai#137, #139), no 409 CHECKOUT_EM_ANDAMENTO que não é duplo clique.
+ */
+export const mensagemErro = (error) => {
+  const mensagem = error?.response?.data?.mensagem
+  return typeof mensagem === 'string' && mensagem.trim() !== '' ? mensagem : null
+}
+
+/**
  * Classifica um erro dos endpoints de assinatura em um motivo que a tela sabe mostrar.
  * Erros do backend vêm como `{ timestamp, status, erro, codigo }`.
  * @returns {'desabilitado'|'gateway'|'reembolso-indisponivel'|'termos-pendentes'|'conflito'|'checkout-em-andamento'|'checkout-substituido'|'conflito-versao'|'limite'|'sem-assinatura'|'erro'}
@@ -132,7 +141,8 @@ export const assinaturaService = {
    * POST /plano/assinatura → 201 (checkout novo) ou 200 (PENDENTE reaproveitada),
    * os dois com `{ assinaturaId, checkoutUrl }`.
    * 409 TERMOS_PENDENTES: falta o aceite da versão vigente dos termos; o gateway não é chamado.
-   * 409 CHECKOUT_EM_ANDAMENTO: repetir depois do `retry-after`.
+   * 409 CHECKOUT_EM_ANDAMENTO sem `mensagem`: duplo clique, repetir depois do `retry-after`.
+   * Com `mensagem` (T-119): pagamento em aberto ou Mercado Pago sem resposta; mostrar, nunca repetir sozinho.
    * 409 CHECKOUT_SUBSTITUIDO: reler o status e começar de novo.
    */
   iniciar: (ciclo) =>
@@ -160,6 +170,7 @@ export const assinaturaService = {
    * pagamento: 200 com CANCELADA, sem reembolso (nada foi pago).
    * Erros: 404 (nada a cancelar), 409 REEMBOLSO_INDISPONIVEL (fora dos 7 dias),
    * 409 genérico (conflito de versão), 502 (Mercado Pago fora; nada mudou), 503.
+   * Numa PENDENTE (T-137): 409 CHECKOUT_EM_ANDAMENTO com `mensagem` = desistência negada; nada mudou.
    */
   cancelar: (solicitarReembolso) =>
     api.post('/plano/assinatura/cancelar', { solicitarReembolso }).then((r) => r.data),

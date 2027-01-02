@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import {
-  Alert, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions,
+  Alert, AlertTitle, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions,
   DialogContent, DialogTitle, FormControlLabel, Skeleton, Typography,
 } from '@mui/material'
 import { Link as RouterLink } from 'react-router-dom'
 import {
-  assinaturaService, CICLOS, MENSAGEM_LIMITE, mensagemLimite, motivoErroAssinatura, STATUS,
+  assinaturaService, CICLOS, MENSAGEM_LIMITE, mensagemErro, mensagemLimite, motivoErroAssinatura, STATUS,
 } from '../../services/assinaturaService'
 import { formatarDataLocal, hojeLocal } from '../../utils/dateUtils'
 
@@ -102,6 +102,8 @@ export default function AssinaturaStatus({ onSuccess }) {
   const [erroCancelar, setErroCancelar] = useState(null)
   // 409 REEMBOLSO_INDISPONIVEL: o prazo venceu entre abrir a tela e confirmar.
   const [reembolsoIndisponivel, setReembolsoIndisponivel] = useState(false)
+  // Desistência da PENDENTE sem efeito confirmado (T-137): { titulo, texto } fora do diálogo, ou null.
+  const [avisoDesistencia, setAvisoDesistencia] = useState(null)
 
   const carregar = useCallback(async () => {
     setErro(false)
@@ -114,11 +116,22 @@ export default function AssinaturaStatus({ onSuccess }) {
 
   useEffect(() => { carregar() }, [carregar])
 
+  // Fica visível qualquer que seja o status relido, inclusive com a releitura falhando.
+  const aviso = avisoDesistencia && (
+    <Alert severity="warning" sx={{ mb: '16px' }}>
+      <AlertTitle>{avisoDesistencia.titulo}</AlertTitle>
+      <span>{avisoDesistencia.texto}</span>
+    </Alert>
+  )
+
   if (erro) {
     return (
-      <Alert severity="error" action={<Button color="inherit" size="small" onClick={carregar}>Tentar de novo</Button>}>
-        Não foi possível carregar sua assinatura.
-      </Alert>
+      <Box>
+        {aviso}
+        <Alert severity="error" action={<Button color="inherit" size="small" onClick={carregar}>Tentar de novo</Button>}>
+          Não foi possível carregar sua assinatura.
+        </Alert>
+      </Box>
     )
   }
 
@@ -158,6 +171,7 @@ export default function AssinaturaStatus({ onSuccess }) {
     setReembolso(cancelada)
     setErroCancelar(null)
     setReembolsoIndisponivel(false)
+    setAvisoDesistencia(null)
     setDialogAberto(true)
   }
 
@@ -176,7 +190,20 @@ export default function AssinaturaStatus({ onSuccess }) {
       else await carregar()
     } catch (error) {
       const motivo = motivoErroAssinatura(error)
-      if (motivo === 'sem-assinatura') {
+      const mensagem = mensagemErro(error)
+      // T-137 (fortunai#139): 409 CHECKOUT_EM_ANDAMENTO com `mensagem` = desistência negada; nada mudou.
+      // Sem resposta (rede caiu, pedido abortado) numa PENDENTE: não se sabe o que o backend aplicou.
+      // Nos dois casos: fecha o diálogo (ele mudaria de sentido com o status novo), diz o que houve,
+      // relê o status e deixa a tela seguir o que vier. Nunca repete o POST sozinho. Sem a releitura,
+      // um segundo "desistir" numa tela velha cancelaria a assinatura que acabou de ser paga.
+      const negada = motivo === 'checkout-em-andamento' && mensagem !== null
+      if (negada || (pendente && !error?.response)) {
+        setDialogAberto(false)
+        setAvisoDesistencia(negada
+          ? { titulo: 'A desistência não foi aceita.', texto: mensagem }
+          : { titulo: 'Não foi possível confirmar a desistência.', texto: 'Confira abaixo a situação da assinatura.' })
+        await carregar()
+      } else if (motivo === 'sem-assinatura') {
         setDialogAberto(false)
         onSuccess?.(cancelada ? 'Não há reembolso disponível para esta assinatura.' : 'Não há assinatura para cancelar.')
         await carregar()
@@ -189,7 +216,7 @@ export default function AssinaturaStatus({ onSuccess }) {
         // Contrato 4.4: o 409 relê o status.
         carregar()
       } else if (motivo === 'limite') {
-        setErroCancelar(mensagemLimite(error, MENSAGEM_ERRO_CANCELAR.limite))
+        setErroCancelar(mensagemLimite(error, mensagem ?? MENSAGEM_ERRO_CANCELAR.limite))
       } else if (motivo === 'conflito-versao') {
         // 409 sem `codigo` (lock otimista): a assinatura mudou; relê e deixa tentar de novo.
         setErroCancelar(MENSAGEM_ERRO_CANCELAR.erro)
@@ -198,6 +225,8 @@ export default function AssinaturaStatus({ onSuccess }) {
         setErroCancelar('Não foi possível pedir o reembolso agora. Tente novamente.')
       } else {
         setErroCancelar(MENSAGEM_ERRO_CANCELAR[motivo] ?? MENSAGEM_ERRO_CANCELAR.erro)
+        // Qualquer outro 409 também pode ter mudado a assinatura: relê.
+        if (error?.response?.status === 409) carregar()
       }
     } finally {
       setCancelando(false)
@@ -206,6 +235,7 @@ export default function AssinaturaStatus({ onSuccess }) {
 
   return (
     <Box>
+      {aviso}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', mb: '8px' }}>
         <Typography sx={{ fontWeight: 700 }}>Premium {mensal ? 'mensal' : 'anual'}</Typography>
         <Chip size="small" label={rotulo.texto} color={rotulo.cor} variant="outlined" sx={{
@@ -277,6 +307,10 @@ export default function AssinaturaStatus({ onSuccess }) {
               }
             />
           )}
+          {/* Região viva sempre montada; a consulta ao Mercado Pago pode levar mais de 1 min. */}
+          <Typography variant="body2" color="text.secondary" role="status" sx={{ mt: '12px', '&:empty': { mt: 0 } }}>
+            {cancelando ? 'Processando…' : ''}
+          </Typography>
           {erroCancelar && <Alert severity="error" role="alert" sx={{ mt: '12px' }}>{erroCancelar}</Alert>}
         </DialogContent>
         <DialogActions>
@@ -288,6 +322,7 @@ export default function AssinaturaStatus({ onSuccess }) {
             variant="contained"
             onClick={confirmarCancelamento}
             disabled={cancelando || (cancelada && !podeReembolsar)}
+            aria-busy={cancelando}
             startIcon={cancelando ? <CircularProgress size={16} color="inherit" /> : null}
             sx={{ textTransform: 'none' }}
           >

@@ -15,7 +15,7 @@ import ConsentimentoModal from '../components/ConsentimentoModal'
 import api from '../services/api'
 import {
   assinaturaService, CICLOS, esperaCheckoutEmAndamento, isCheckoutUrlConfiavel, MENSAGEM_LIMITE,
-  mensagemLimite, motivoErroAssinatura,
+  mensagemErro, mensagemLimite, motivoErroAssinatura,
 } from '../services/assinaturaService'
 
 const FEATURES_FREE = [
@@ -73,7 +73,8 @@ const FAQ_PAGAMENTO = [
 
 const MENSAGEM_ERRO_ASSINATURA = {
   desabilitado: 'A assinatura está indisponível no momento. Tente novamente mais tarde.',
-  gateway: 'O Mercado Pago não respondeu agora. Tente novamente em instantes.',
+  // 502: o checkout não foi criado (contrato 3.3), então nada foi cobrado.
+  gateway: 'O Mercado Pago não respondeu. Nada foi cobrado nem liberado.',
   conflito: 'Você já tem uma assinatura em vigor. Veja os detalhes em Configurações > Conta.',
   'termos-pendentes': 'Não foi possível confirmar o aceite dos termos. Tente novamente.',
   limite: MENSAGEM_LIMITE,
@@ -124,6 +125,8 @@ const lerVersoesVigentes = async () => {
 function BotoesAssinatura({ isPremium, ofertas, recarregar }) {
   const [iniciando, setIniciando] = useState(null)
   const [erro, setErro] = useState('')
+  // 502: ciclo que o "Tentar de novo" repete (só no clique), ou null.
+  const [repetirCiclo, setRepetirCiclo] = useState(null)
   // Aceite dos termos pedido pelo checkout: { ciclo, versaoTermos, versaoPrivacidade } ou null.
   const [aceite, setAceite] = useState(null)
   // Espelho síncrono do aceite pendente: callback do modal que chega depois de ele ser
@@ -167,6 +170,7 @@ function BotoesAssinatura({ isPremium, ofertas, recarregar }) {
   // `repeticao`: quantas vezes o POST já foi repetido por 409 CHECKOUT_EM_ANDAMENTO.
   const assinar = async (ciclo, jaAceitou = false, repeticao = 0) => {
     setErro('')
+    setRepetirCiclo(null)
     setIniciando(ciclo)
     try {
       const { checkoutUrl } = await assinaturaService.iniciar(ciclo)
@@ -191,9 +195,14 @@ function BotoesAssinatura({ isPremium, ofertas, recarregar }) {
           // Sem a versão vigente não há o que aceitar: cai na mensagem de erro abaixo.
         }
       }
-      if (motivo === 'checkout-em-andamento' && repeticao < MAX_REPETICOES_CHECKOUT) {
-        // Outro pedido do mesmo usuário está criando o checkout: sem erro na tela, os botões
-        // seguem presos e girando, e o POST se repete depois do Retry-After.
+      const mensagem = mensagemErro(error)
+      // T-119 (fortunai#137): 409 CHECKOUT_EM_ANDAMENTO com `mensagem` é pagamento em aberto ou
+      // Mercado Pago sem resposta. Repetir não resolve e o Retry-After: 3 não é o prazo real:
+      // mostra a mensagem como veio, sem repetir, e relê o plano (o pagamento pode ter sido aprovado).
+      const bloqueado = motivo === 'checkout-em-andamento' && mensagem !== null
+      if (motivo === 'checkout-em-andamento' && !bloqueado && repeticao < MAX_REPETICOES_CHECKOUT) {
+        // Duplo clique: outro pedido do mesmo usuário está criando o checkout. Sem erro na tela,
+        // os botões seguem presos e girando, e o POST se repete depois do Retry-After.
         // Defesa: nunca duas cadeias de repetição ao mesmo tempo.
         cancelarEspera()
         esperaRef.current = setTimeout(() => {
@@ -202,13 +211,18 @@ function BotoesAssinatura({ isPremium, ofertas, recarregar }) {
         }, esperaCheckoutEmAndamento(error))
         return
       }
-      if (motivo === 'checkout-substituido' || motivo === 'conflito-versao' || motivo === 'conflito') {
+      // Sem resposta (rede caiu, pedido abortado): o checkout pode ter sido criado ou o pagamento
+      // aprovado no backend. Relê o plano em vez de repetir o POST.
+      const semResposta = !error?.response
+      if (bloqueado || semResposta
+        || motivo === 'checkout-substituido' || motivo === 'conflito-versao' || motivo === 'conflito') {
         // O estado mudou no backend: relê o plano. Falha na releitura não muda a mensagem.
         Promise.resolve().then(() => recarregar?.()).catch(() => {})
       }
-      setErro(motivo === 'limite'
-        ? mensagemLimite(error, MENSAGEM_ERRO_ASSINATURA.limite)
-        : (MENSAGEM_ERRO_ASSINATURA[motivo] ?? MENSAGEM_ERRO_ASSINATURA.erro))
+      if (motivo === 'limite') setErro(mensagemLimite(error, mensagem ?? MENSAGEM_ERRO_ASSINATURA.limite))
+      else if (bloqueado) setErro(mensagem)
+      else setErro(MENSAGEM_ERRO_ASSINATURA[motivo] ?? MENSAGEM_ERRO_ASSINATURA.erro)
+      if (motivo === 'gateway') setRepetirCiclo(ciclo)
       setIniciando(null)
     }
   }
@@ -260,6 +274,7 @@ function BotoesAssinatura({ isPremium, ofertas, recarregar }) {
         variant="contained"
         fullWidth
         disabled={iniciando !== null || !disponivel(CICLOS.MENSAL)}
+        aria-busy={iniciando === CICLOS.MENSAL}
         startIcon={icone(CICLOS.MENSAL, <StarIcon />)}
         onClick={() => assinar(CICLOS.MENSAL)}
         sx={estiloBotao}
@@ -270,6 +285,7 @@ function BotoesAssinatura({ isPremium, ofertas, recarregar }) {
         variant="outlined"
         fullWidth
         disabled={iniciando !== null || !disponivel(CICLOS.ANUAL)}
+        aria-busy={iniciando === CICLOS.ANUAL}
         startIcon={icone(CICLOS.ANUAL, null)}
         onClick={() => assinar(CICLOS.ANUAL)}
         sx={estiloBotao}
@@ -279,8 +295,23 @@ function BotoesAssinatura({ isPremium, ofertas, recarregar }) {
       <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
         Pagamento processado pelo Mercado Pago. O Premium é liberado após a confirmação.
       </Typography>
+      {/* Região viva sempre montada: o leitor de tela anuncia quando o texto entra. Cobre também
+          a espera automática do duplo clique e a consulta ao Mercado Pago, que pode levar mais de 1 min. */}
+      <Typography variant="caption" color="text.secondary" role="status" sx={{ textAlign: 'center' }}>
+        {iniciando !== null ? 'Processando…' : ''}
+      </Typography>
       {aviso && <Alert severity="info">{aviso}</Alert>}
-      {erro && <Alert severity="error" role="alert">{erro}</Alert>}
+      {erro && (
+        <Alert
+          severity="error"
+          role="alert"
+          action={repetirCiclo && (
+            <Button color="inherit" size="small" onClick={() => assinar(repetirCiclo)}>Tentar de novo</Button>
+          )}
+        >
+          {erro}
+        </Alert>
+      )}
       <ConsentimentoModal
         open={aceite !== null}
         versaoTermos={aceite?.versaoTermos}
